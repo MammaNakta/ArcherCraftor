@@ -16,6 +16,43 @@ namespace ArcherCraftor.Combat
             return Mathf.Lerp(MaxSpreadAngleDegrees, MinSpreadAngleDegrees, Mathf.Clamp01(chargeRatio));
         }
 
+        /// <summary>
+        /// 정규화 샘플(0~1)을 기반으로 차징 비율에 해당하는 부채꼴 범위 내 각도 오프셋(도)을 계산합니다.
+        /// </summary>
+        public static float SampleSpreadOffsetDegrees(float chargeRatio, float normalizedSample)
+        {
+            float spreadAngle = CalculateSpreadAngle(chargeRatio);
+            if (spreadAngle <= 0f) return 0f;
+
+            float halfSpread = spreadAngle * 0.5f;
+            return Mathf.Lerp(-halfSpread, halfSpread, Mathf.Clamp01(normalizedSample));
+        }
+
+        /// <summary>
+        /// 2D XY 평면에서 기준 방향 벡터를 지정 각도(도)만큼 회전시킨 정규화 벡터를 반환합니다.
+        /// </summary>
+        public static Vector2 RotateDirection2D(Vector2 direction, float angleDegrees)
+        {
+            Vector2 normalized = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
+            if (Mathf.Approximately(angleDegrees, 0f)) return normalized;
+
+            float rad = angleDegrees * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad);
+            float sin = Mathf.Sin(rad);
+            return new Vector2(
+                normalized.x * cos - normalized.y * sin,
+                normalized.x * sin + normalized.y * cos);
+        }
+
+        /// <summary>
+        /// 기준 조준 방향과 차징 비율에 따른 부채꼴 범위 내에서 랜덤 발사 방향을 반환합니다.
+        /// </summary>
+        public static Vector2 ApplyRandomSpread(Vector2 aimDirection, float chargeRatio)
+        {
+            float offsetDegrees = SampleSpreadOffsetDegrees(chargeRatio, Random.value);
+            return RotateDirection2D(aimDirection, offsetDegrees);
+        }
+
         public static float CalculateAimRange(float chargeRatio, float minRange = 6f, float maxRange = 22f)
         {
             return Mathf.Lerp(minRange, maxRange, Mathf.Clamp01(chargeRatio));

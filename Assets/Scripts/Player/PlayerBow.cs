@@ -168,11 +168,13 @@ namespace ArcherCraftor.Player
                 }
             }
 
-            Vector2 shootDirection = playerController.AimDirection;
-            if (shootDirection.sqrMagnitude < 0.001f)
+            Vector2 aimDirection = playerController.AimDirection;
+            if (aimDirection.sqrMagnitude < 0.001f)
             {
-                shootDirection = Vector2.right;
+                aimDirection = Vector2.right;
             }
+
+            Vector2 shootDirection = AimChargeMath.ApplyRandomSpread(aimDirection, releasedCharge);
 
             Vector3 spawnPosition = firePoint != null
                 ? firePoint.position
