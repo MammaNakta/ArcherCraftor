@@ -81,6 +81,11 @@ Assets/
    - 물리 쿼리는 `Physics.OverlapSphereNonAlloc` 형태를 권장합니다.
 4. **이벤트 기반 디커플링 (Event-Driven Decoupling)**:
    - UI와 Combat, Player 사이는 직접 참조 대신 `System.Action` 이벤트를 통해 결합도를 낮춥니다. (예: `OnHealthChanged`, `OnChargeUpdated`)
+5. **텍스트(Git) vs 바이너리 에셋(구글 드라이브) 완전 분리 원칙**:
+   - GitHub Git LFS 무료 한도(월 10 GiB, `upstream` 소유자 기준) 초과를 원천 차단하기 위해 **Git LFS를 사용하지 않고 바이너리 에셋과 짝꿍 `.meta`를 `.gitignore`로 전면 제외**합니다.
+   - **Git 관리 대상**: 코드(`.cs`), 씬(`.unity`), 프리팹(`.prefab`), 머티리얼(`.mat`), `.asset`, `.anim`, `.controller` 등 텍스트 파일만 커밋합니다.
+   - **구글 드라이브 동기화 대상 (`scripts/sync-assets.ps1`)**: `Assets/` 어느 경로에 만들든 이미지(`.png`, `.psd` 등), 3D 모델(`.fbx`, `.blend` 등), 사운드(`.wav`, `.ogg`, `.mp3` 등), 영상(`.mp4` 등), 폰트(`.ttf`, `.otf` 등), 아카이브 등 모든 바이너리 파일과 해당 `.meta` 파일은 구글 드라이브 공유 `.zip`으로 추출/복원합니다.
+   - 바이너리 에셋을 추가/수정한 뒤에는 **반드시 Unity 에디터를 열어 `.meta`가 생성된 상태에서 `scripts/sync-assets.ps1 -Export`를 실행**해야 팀원 간 GUID 참조가 깨지지 않습니다.
 
 ---
 
@@ -89,7 +94,7 @@ Assets/
 코드 변경 후에는 반드시 하네스 검증 스크립트를 실행하여 정합성을 확인합니다:
 
 ```powershell
-# 1. 메타 파일 및 프로젝트 무결성 점검
+# 1. 메타 파일, 어셈블리, 코드 규칙, Git 바이너리 차단 가드레일 통합 점검
 powershell -ExecutionPolicy Bypass -File scripts/harness/verify.ps1
 
 # 2. 메타 파일 정합성 전용 검사
@@ -97,6 +102,12 @@ powershell -ExecutionPolicy Bypass -File scripts/harness/check-meta.ps1
 
 # 3. 유니티 테스트 실행 (에디터 연동 시)
 powershell -ExecutionPolicy Bypass -File scripts/harness/run-tests.ps1
+
+# 4. 바이너리 에셋 구글 드라이브 동기화 (경로 보존형 추출/복원)
+powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Status
+powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -SetDefaultArchive "구글드라이브경로\ArcherCraftor_Assets.zip"
+powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Export
+powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Import -CleanBeforeImport
 ```
 
 ---

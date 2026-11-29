@@ -1,8 +1,13 @@
 # verify.ps1 - ArcherCraftor project-wide harness verification script
-# Runs all 4 validation gates: meta integrity, asmdef syntax, C# guardrails, and test suites.
+# Runs all 5 validation gates: meta integrity, asmdef syntax, C# guardrails, test suites, and heavy asset guardrails.
+
+param (
+    [double]$MaxTrackedAssetMB = 5.0
+)
 
 $ErrorActionPreference = "Continue"
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$assetsPath = Join-Path $projectRoot "Assets"
 $scriptsPath = Join-Path $projectRoot "Assets\Scripts"
 $testsPath = Join-Path $projectRoot "Assets\Tests"
 
@@ -17,7 +22,7 @@ $failedChecks = 0
 # -------------------------------------------------------------------------
 # Gate 1: Unity .meta File Integrity Check
 # -------------------------------------------------------------------------
-Write-Host "[1/4] Checking Unity .meta file integrity..." -ForegroundColor Yellow
+Write-Host "[1/5] Checking Unity .meta file integrity..." -ForegroundColor Yellow
 $metaScript = Join-Path $PSScriptRoot "check-meta.ps1"
 if (Test-Path $metaScript) {
     & powershell -ExecutionPolicy Bypass -File $metaScript
@@ -35,8 +40,8 @@ Write-Host ""
 # -------------------------------------------------------------------------
 # Gate 2: Assembly Definition (.asmdef) Validation
 # -------------------------------------------------------------------------
-Write-Host "[2/4] Checking Assembly Definitions (.asmdef)..." -ForegroundColor Yellow
-$asmdefFiles = Get-ChildItem -Path (Join-Path $projectRoot "Assets") -Recurse -Filter "*.asmdef"
+Write-Host "[2/5] Checking Assembly Definitions (.asmdef)..." -ForegroundColor Yellow
+$asmdefFiles = Get-ChildItem -Path $assetsPath -Recurse -Filter "*.asmdef"
 $asmdefError = $false
 
 foreach ($asm in $asmdefFiles) {
@@ -65,7 +70,7 @@ Write-Host ""
 # -------------------------------------------------------------------------
 # Gate 3: C# Code Static Analysis & Guardrails
 # -------------------------------------------------------------------------
-Write-Host "[3/4] C# Code Guardrail Static Analysis..." -ForegroundColor Yellow
+Write-Host "[3/5] C# Code Guardrail Static Analysis..." -ForegroundColor Yellow
 $csFiles = Get-ChildItem -Path $scriptsPath -Recurse -Filter "*.cs"
 $codeViolations = 0
 
@@ -104,7 +109,7 @@ Write-Host ""
 # -------------------------------------------------------------------------
 # Gate 4: Test Harness & Package Configuration
 # -------------------------------------------------------------------------
-Write-Host "[4/4] Checking Test Harness & Package Environment..." -ForegroundColor Yellow
+Write-Host "[4/5] Checking Test Harness & Package Environment..." -ForegroundColor Yellow
 $manifestPath = Join-Path $projectRoot "Packages\manifest.json"
 if (Test-Path $manifestPath) {
     $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
@@ -121,6 +126,68 @@ $playModeTests = Get-ChildItem -Path (Join-Path $testsPath "PlayMode") -Filter "
 Write-Host "  [OK] EditMode Test Suites: $($editModeTests.Count) files found" -ForegroundColor Gray
 Write-Host "  [OK] PlayMode Test Suites: $($playModeTests.Count) files found" -ForegroundColor Gray
 Write-Host "[OK] Test Harness structure valid" -ForegroundColor Green
+Write-Host ""
+
+# -------------------------------------------------------------------------
+# Gate 5: Git-Tracked Binary Assets & Size Guardrails
+# -------------------------------------------------------------------------
+Write-Host "[5/5] Checking Git-Tracked Binary Assets & Size Guardrails..." -ForegroundColor Yellow
+
+$binaryExtensions = @(
+    ".png", ".jpg", ".jpeg", ".psd", ".psb", ".tga", ".tif", ".tiff", ".bmp", ".exr", ".hdr", ".webp", ".gif", ".svg",
+    ".fbx", ".obj", ".blend", ".dae", ".3ds", ".max", ".glb", ".gltf",
+    ".wav", ".mp3", ".ogg", ".aif", ".aiff", ".flac", ".m4a",
+    ".mp4", ".mov", ".webm", ".avi", ".mkv",
+    ".ttf", ".otf", ".fon", ".fnt",
+    ".zip", ".7z", ".tar", ".gz", ".rar", ".bytes", ".bin", ".unitypackage"
+)
+
+$maxBytes = [long]($MaxTrackedAssetMB * 1MB)
+$trackedFiles = & git -C $projectRoot ls-files Assets
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "  [ERROR] Failed to run 'git ls-files Assets'" -ForegroundColor Red
+    $failedChecks++
+} else {
+    $gitViolations = 0
+    $checkedTrackedCount = 0
+
+    foreach ($relGitPath in $trackedFiles) {
+        if ([string]::IsNullOrWhiteSpace($relGitPath)) { continue }
+        $fullGitPath = Join-Path $projectRoot ($relGitPath -replace '/', '\')
+        if (-not (Test-Path -LiteralPath $fullGitPath -PathType Leaf)) { continue }
+
+        $checkedTrackedCount++
+        $item = Get-Item -LiteralPath $fullGitPath
+        $ext = $item.Extension.ToLowerInvariant()
+
+        if ($binaryExtensions -contains $ext) {
+            Write-Host "  [VIOLATION: Binary Asset Tracked in Git] $relGitPath" -ForegroundColor Red
+            $gitViolations++
+        } elseif ($item.Length -gt $maxBytes) {
+            $sizeMB = [math]::Round($item.Length / 1MB, 2)
+            Write-Host "  [VIOLATION: Heavy File Tracked in Git] $relGitPath ($sizeMB MB > $MaxTrackedAssetMB MB)" -ForegroundColor Red
+            $gitViolations++
+        }
+    }
+
+    $localBinaryFiles = Get-ChildItem -Path $assetsPath -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
+        $_.Extension -ine ".meta" -and ($binaryExtensions -contains $_.Extension.ToLowerInvariant())
+    }
+    $localBinaryBytes = 0L
+    foreach ($lb in $localBinaryFiles) {
+        $localBinaryBytes += $lb.Length
+    }
+    $localBinaryKB = [math]::Round($localBinaryBytes / 1KB, 2)
+    Write-Host "  [INFO] Local git-ignored binary assets under Assets/: $($localBinaryFiles.Count) files ($localBinaryKB KB) -> sync via scripts/sync-assets.ps1" -ForegroundColor DarkGray
+
+    if ($gitViolations -gt 0) {
+        Write-Host "  Binary assets must stay out of Git (.gitignore) and be synced via scripts/sync-assets.ps1 -Export (Google Drive)." -ForegroundColor Yellow
+        Write-Host "[FAIL] Found $gitViolations Git-tracked binary/heavy asset violations" -ForegroundColor Red
+        $failedChecks++
+    } else {
+        Write-Host "[OK] Git binary guardrail passed ($checkedTrackedCount tracked files under Assets/ checked)" -ForegroundColor Green
+    }
+}
 Write-Host ""
 
 # -------------------------------------------------------------------------
