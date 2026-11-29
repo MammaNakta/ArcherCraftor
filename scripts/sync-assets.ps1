@@ -1,5 +1,6 @@
-# sync-assets.ps1 - Path-preserving binary asset Export/Import for Google Drive sharing
-# Scans all of Assets/ for git-ignored binary media/art files and packages or restores them with matching .meta files.
+# sync-assets.ps1 - Hybrid Google Drive Asset Sync (Heavy Sources / 3D / Video / Packages)
+# In-game 2D runtime assets (.png, .jpg, .wav, .ogg, .ttf, etc.) are managed by Git LFS (10 GiB free tier).
+# Heavy source/bundle files (.psd, .aseprite, .fbx, .blend, .mp4, .unitypackage, ExternalAssets/, etc.) are excluded from Git and synced here.
 
 param (
     [switch]$Export,
@@ -7,17 +8,22 @@ param (
     [switch]$Status,
     [string]$ArchivePath = "",
     [string]$SetDefaultArchive = "",
-    [switch]$CleanBeforeImport = $false
+    [switch]$CleanBeforeImport = $false,
+    [switch]$AllowMissingMeta = $false
 )
 
 $ErrorActionPreference = "Stop"
 
-$BinaryExtensions = @(
-    ".png", ".jpg", ".jpeg", ".psd", ".psb", ".tga", ".tif", ".tiff", ".bmp", ".exr", ".hdr", ".webp", ".gif", ".svg",
+$LfsAssetExtensions = @(
+    ".png", ".jpg", ".jpeg", ".tga", ".webp", ".gif", ".svg",
+    ".wav", ".ogg", ".mp3", ".flac", ".m4a", ".aif", ".aiff",
+    ".ttf", ".otf", ".fon", ".fnt"
+)
+
+$HeavyAssetExtensions = @(
+    ".psd", ".psb", ".aseprite", ".ase", ".clip", ".ai", ".tif", ".tiff", ".bmp", ".exr", ".hdr",
     ".fbx", ".obj", ".blend", ".dae", ".3ds", ".max", ".glb", ".gltf",
-    ".wav", ".mp3", ".ogg", ".aif", ".aiff", ".flac", ".m4a",
     ".mp4", ".mov", ".webm", ".avi", ".mkv",
-    ".ttf", ".otf", ".fon", ".fnt",
     ".zip", ".7z", ".tar", ".gz", ".rar", ".bytes", ".bin", ".unitypackage"
 )
 
@@ -35,8 +41,12 @@ function Test-IgnoredSegment {
     return ($Segment.StartsWith('.') -or $Segment.EndsWith('~') -or $Segment -ieq 'desktop.ini' -or $Segment -ieq 'Thumbs.db')
 }
 
-function Get-BinaryAssetFiles {
-    param ([string]$BaseAssetsDir)
+function Get-FilteredAssetFiles {
+    param (
+        [string]$BaseAssetsDir,
+        [ValidateSet("DriveOnly", "GitLfs")]
+        [string]$Category
+    )
 
     $results = @()
     $allFiles = Get-ChildItem -LiteralPath $BaseAssetsDir -Recurse -File -Force -ErrorAction SilentlyContinue
@@ -52,9 +62,18 @@ function Get-BinaryAssetFiles {
             }
         }
         if ($skip) { continue }
+
+        $isInExternalAssets = ($segments.Count -gt 0 -and $segments[0] -ieq "ExternalAssets")
         $ext = $f.Extension.ToLowerInvariant()
-        if ($BinaryExtensions -contains $ext) {
-            $results += $f
+
+        if ($Category -eq "DriveOnly") {
+            if ($isInExternalAssets -or ($HeavyAssetExtensions -contains $ext)) {
+                $results += $f
+            }
+        } else {
+            if (-not $isInExternalAssets -and ($LfsAssetExtensions -contains $ext)) {
+                $results += $f
+            }
         }
     }
     return $results
@@ -115,7 +134,7 @@ if ([string]::IsNullOrWhiteSpace($resolvedArchivePath)) {
 }
 
 if ($Status) {
-    Write-Host "=== ArcherCraftor Binary Asset Sync Status ===" -ForegroundColor Cyan
+    Write-Host "=== ArcherCraftor Hybrid Asset Sync Status ===" -ForegroundColor Cyan
     Write-Host "Project Root    : $projectRoot" -ForegroundColor DarkGray
     if ([string]::IsNullOrWhiteSpace($resolvedArchivePath)) {
         Write-Host "Default Archive : (not set - use -SetDefaultArchive <path>)" -ForegroundColor DarkGray
@@ -123,28 +142,44 @@ if ($Status) {
         Write-Host "Default Archive : $resolvedArchivePath" -ForegroundColor DarkGray
     }
 
-    $files = Get-BinaryAssetFiles -BaseAssetsDir $assetsDir
-    $totalBytes = 0L
-    $missingMeta = 0
-    foreach ($f in $files) {
-        $totalBytes += $f.Length
-        if (-not (Test-Path -LiteralPath ($f.FullName + ".meta"))) {
-            $missingMeta++
+    $lfsFiles = Get-FilteredAssetFiles -BaseAssetsDir $assetsDir -Category "GitLfs"
+    $lfsBytes = 0L
+    $lfsMissingMeta = 0
+    foreach ($lf in $lfsFiles) {
+        $lfsBytes += $lf.Length
+        if (-not (Test-Path -LiteralPath ($lf.FullName + ".meta"))) {
+            $lfsMissingMeta++
+        }
+    }
+    $lfsKB = [math]::Round($lfsBytes / 1KB, 2)
+    $lfsMB = [math]::Round($lfsBytes / 1MB, 2)
+    Write-Host "Git LFS Assets  : $($lfsFiles.Count) files ($lfsKB KB / $lfsMB MB) [In-game 2D runtime]" -ForegroundColor Cyan
+    if ($lfsMissingMeta -gt 0) {
+        Write-Host "[WARN] Missing .meta files for $lfsMissingMeta Git LFS assets. Open Unity Editor to generate them." -ForegroundColor Yellow
+    }
+
+    $driveFiles = Get-FilteredAssetFiles -BaseAssetsDir $assetsDir -Category "DriveOnly"
+    $driveBytes = 0L
+    $driveMissingMeta = 0
+    foreach ($df in $driveFiles) {
+        $driveBytes += $df.Length
+        if (-not (Test-Path -LiteralPath ($df.FullName + ".meta"))) {
+            $driveMissingMeta++
         }
     }
 
-    $sizeKB = [math]::Round($totalBytes / 1KB, 2)
-    $sizeMB = [math]::Round($totalBytes / 1MB, 2)
-    Write-Host "Binary Assets   : $($files.Count) files ($sizeKB KB / $sizeMB MB)" -ForegroundColor Green
-    if ($missingMeta -gt 0) {
-        Write-Host "[WARN] Missing .meta files for $missingMeta binary assets. Open Unity Editor to generate them." -ForegroundColor Yellow
+    $driveKB = [math]::Round($driveBytes / 1KB, 2)
+    $driveMB = [math]::Round($driveBytes / 1MB, 2)
+    Write-Host "Drive Assets    : $($driveFiles.Count) files ($driveKB KB / $driveMB MB) [Heavy sources/3D/video/packages]" -ForegroundColor Green
+    if ($driveMissingMeta -gt 0) {
+        Write-Host "[WARN] Missing .meta files for $driveMissingMeta Drive-only assets. Open Unity Editor to generate them." -ForegroundColor Yellow
     }
 
-    foreach ($f in $files) {
-        $relPath = $f.FullName.Substring($projectRoot.Length + 1)
-        $hasMeta = Test-Path -LiteralPath ($f.FullName + ".meta")
+    foreach ($df in $driveFiles) {
+        $relPath = $df.FullName.Substring($projectRoot.Length + 1)
+        $hasMeta = Test-Path -LiteralPath ($df.FullName + ".meta")
         $metaTag = if ($hasMeta) { "meta:OK" } else { "meta:MISSING" }
-        Write-Host "  - $relPath ($($f.Length) B, $metaTag)" -ForegroundColor Gray
+        Write-Host "  - [Drive] $relPath ($($df.Length) B, $metaTag)" -ForegroundColor Gray
     }
     exit 0
 }
@@ -155,13 +190,13 @@ if ([string]::IsNullOrWhiteSpace($resolvedArchivePath)) {
 }
 
 if ($Export) {
-    Write-Host "=== ArcherCraftor Binary Asset Export ===" -ForegroundColor Cyan
+    Write-Host "=== ArcherCraftor Heavy Asset Export (Google Drive) ===" -ForegroundColor Cyan
     Write-Host "Target Zip : $resolvedArchivePath" -ForegroundColor DarkGray
 
-    $files = Get-BinaryAssetFiles -BaseAssetsDir $assetsDir
+    $files = Get-FilteredAssetFiles -BaseAssetsDir $assetsDir -Category "DriveOnly"
     if ($files.Count -eq 0) {
-        Write-Error "No binary assets found under '$assetsDir' to export."
-        exit 1
+        Write-Host "[INFO] No heavy Drive-only assets found under 'Assets/' (in-game 2D assets are managed by Git LFS)." -ForegroundColor Yellow
+        exit 0
     }
 
     $missingMetaList = @()
@@ -177,11 +212,15 @@ if ($Export) {
     }
 
     if ($missingMetaList.Count -gt 0) {
-        Write-Host "[WARN] $($missingMetaList.Count) binary assets are missing .meta files:" -ForegroundColor Yellow
+        Write-Host "[MISSING META] $($missingMetaList.Count) Drive-only assets are missing .meta files:" -ForegroundColor Red
         foreach ($m in ($missingMetaList | Select-Object -First 10)) {
             Write-Host "  - $m" -ForegroundColor Yellow
         }
-        Write-Host "[WARN] Open Unity Editor once to generate .meta files before sharing, otherwise GUID references may break." -ForegroundColor Yellow
+        if (-not $AllowMissingMeta) {
+            Write-Error "Export aborted to protect Unity GUID integrity. Open Unity Editor to generate .meta files first (or pass -AllowMissingMeta to override)."
+            exit 1
+        }
+        Write-Host "[WARN] Continuing export with -AllowMissingMeta; GUID references may break." -ForegroundColor Yellow
     }
 
     $exportParent = Split-Path -Path $resolvedArchivePath -Parent
@@ -226,7 +265,7 @@ if ($Export) {
         Compress-Archive -Path $stagingPattern -DestinationPath $resolvedArchivePath -CompressionLevel Optimal -Force
 
         $zipSizeKB = [math]::Round((Get-Item -LiteralPath $resolvedArchivePath).Length / 1KB, 2)
-        Write-Host "[EXPORTED] $($files.Count) binary assets (+ matching .meta) -> $resolvedArchivePath ($zipSizeKB KB)" -ForegroundColor Green
+        Write-Host "[EXPORTED] $($files.Count) heavy Drive-only assets (+ matching .meta) -> $resolvedArchivePath ($zipSizeKB KB)" -ForegroundColor Green
     } finally {
         if (Test-Path -LiteralPath $stagingDir) {
             Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -236,7 +275,7 @@ if ($Export) {
 }
 
 if ($Import) {
-    Write-Host "=== ArcherCraftor Binary Asset Import ===" -ForegroundColor Cyan
+    Write-Host "=== ArcherCraftor Heavy Asset Import (Google Drive) ===" -ForegroundColor Cyan
     Write-Host "Source Zip : $resolvedArchivePath (CleanBeforeImport: $CleanBeforeImport)" -ForegroundColor DarkGray
 
     if (-not (Test-Path -LiteralPath $resolvedArchivePath -PathType Leaf)) {
@@ -245,9 +284,9 @@ if ($Import) {
     }
 
     if ($CleanBeforeImport) {
-        $existingBinaries = Get-BinaryAssetFiles -BaseAssetsDir $assetsDir
+        $existingDriveFiles = Get-FilteredAssetFiles -BaseAssetsDir $assetsDir -Category "DriveOnly"
         $removedCount = 0
-        foreach ($oldFile in $existingBinaries) {
+        foreach ($oldFile in $existingDriveFiles) {
             $oldMeta = $oldFile.FullName + ".meta"
             Remove-Item -LiteralPath $oldFile.FullName -Force
             if (Test-Path -LiteralPath $oldMeta) {
@@ -255,7 +294,7 @@ if ($Import) {
             }
             $removedCount++
         }
-        Write-Host "[CLEANED] Removed $removedCount existing binary assets (and their .meta pairs) under Assets/" -ForegroundColor Yellow
+        Write-Host "[CLEANED] Removed $removedCount existing heavy Drive-only assets (and their .meta pairs) under Assets/" -ForegroundColor Yellow
     }
 
     $stagingDir = Join-Path ([System.IO.Path]::GetTempPath()) ("ArcherCraftor_AssetImport_" + [System.Guid]::NewGuid().ToString("N"))
@@ -286,17 +325,17 @@ if ($Import) {
             }
         }
 
-        Write-Host "[IMPORTED] Restored $restoredAssetCount asset files ($restoredTotalCount total files including .meta) into Assets/" -ForegroundColor Green
+        Write-Host "[IMPORTED] Restored $restoredAssetCount heavy asset files ($restoredTotalCount total files including .meta) into Assets/" -ForegroundColor Green
 
-        $restoredBinaries = Get-BinaryAssetFiles -BaseAssetsDir $assetsDir
+        $restoredDriveFiles = Get-FilteredAssetFiles -BaseAssetsDir $assetsDir -Category "DriveOnly"
         $missingAfterImport = 0
-        foreach ($rb in $restoredBinaries) {
+        foreach ($rb in $restoredDriveFiles) {
             if (-not (Test-Path -LiteralPath ($rb.FullName + ".meta"))) {
                 $missingAfterImport++
             }
         }
         if ($missingAfterImport -gt 0) {
-            Write-Host "[WARN] $missingAfterImport binary assets are missing .meta files after import. Open Unity Editor to regenerate them." -ForegroundColor Yellow
+            Write-Host "[WARN] $missingAfterImport heavy assets are missing .meta files after import. Open Unity Editor to regenerate them." -ForegroundColor Yellow
         }
     } finally {
         if (Test-Path -LiteralPath $stagingDir) {

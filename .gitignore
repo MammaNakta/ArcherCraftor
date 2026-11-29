@@ -94,20 +94,25 @@ Thumbs.db
 # [Local Asset Sync Config]
 .asset-sync.local.json
 
-# [Binary Media & Art Assets under Assets/ (Synced via Google Drive: scripts/sync-assets.ps1)]
-# Images & Textures
-/[Aa]ssets/**/*.png
-/[Aa]ssets/**/*.png.meta
-/[Aa]ssets/**/*.jpg
-/[Aa]ssets/**/*.jpg.meta
-/[Aa]ssets/**/*.jpeg
-/[Aa]ssets/**/*.jpeg.meta
+# [Hybrid Asset Management: Heavy Sources / 3D / Video / Packages under Assets/]
+# In-game 2D assets (.png, .jpg, .wav, .ogg, .ttf, etc.) are tracked via Git LFS.
+# Heavy sources & bundles below are excluded from Git and synced via Google Drive (scripts/sync-assets.ps1).
+/[Aa]ssets/ExternalAssets/
+/[Aa]ssets/ExternalAssets.meta
+
+# Design & Art Source Files
 /[Aa]ssets/**/*.psd
 /[Aa]ssets/**/*.psd.meta
 /[Aa]ssets/**/*.psb
 /[Aa]ssets/**/*.psb.meta
-/[Aa]ssets/**/*.tga
-/[Aa]ssets/**/*.tga.meta
+/[Aa]ssets/**/*.aseprite
+/[Aa]ssets/**/*.aseprite.meta
+/[Aa]ssets/**/*.ase
+/[Aa]ssets/**/*.ase.meta
+/[Aa]ssets/**/*.clip
+/[Aa]ssets/**/*.clip.meta
+/[Aa]ssets/**/*.ai
+/[Aa]ssets/**/*.ai.meta
 /[Aa]ssets/**/*.tif
 /[Aa]ssets/**/*.tif.meta
 /[Aa]ssets/**/*.tiff
@@ -118,12 +123,6 @@ Thumbs.db
 /[Aa]ssets/**/*.exr.meta
 /[Aa]ssets/**/*.hdr
 /[Aa]ssets/**/*.hdr.meta
-/[Aa]ssets/**/*.webp
-/[Aa]ssets/**/*.webp.meta
-/[Aa]ssets/**/*.gif
-/[Aa]ssets/**/*.gif.meta
-/[Aa]ssets/**/*.svg
-/[Aa]ssets/**/*.svg.meta
 
 # 3D Models
 /[Aa]ssets/**/*.fbx
@@ -143,22 +142,6 @@ Thumbs.db
 /[Aa]ssets/**/*.gltf
 /[Aa]ssets/**/*.gltf.meta
 
-# Audio
-/[Aa]ssets/**/*.wav
-/[Aa]ssets/**/*.wav.meta
-/[Aa]ssets/**/*.mp3
-/[Aa]ssets/**/*.mp3.meta
-/[Aa]ssets/**/*.ogg
-/[Aa]ssets/**/*.ogg.meta
-/[Aa]ssets/**/*.aif
-/[Aa]ssets/**/*.aif.meta
-/[Aa]ssets/**/*.aiff
-/[Aa]ssets/**/*.aiff.meta
-/[Aa]ssets/**/*.flac
-/[Aa]ssets/**/*.flac.meta
-/[Aa]ssets/**/*.m4a
-/[Aa]ssets/**/*.m4a.meta
-
 # Video
 /[Aa]ssets/**/*.mp4
 /[Aa]ssets/**/*.mp4.meta
@@ -171,17 +154,7 @@ Thumbs.db
 /[Aa]ssets/**/*.mkv
 /[Aa]ssets/**/*.mkv.meta
 
-# Fonts
-/[Aa]ssets/**/*.ttf
-/[Aa]ssets/**/*.ttf.meta
-/[Aa]ssets/**/*.otf
-/[Aa]ssets/**/*.otf.meta
-/[Aa]ssets/**/*.fon
-/[Aa]ssets/**/*.fon.meta
-/[Aa]ssets/**/*.fnt
-/[Aa]ssets/**/*.fnt.meta
-
-# Archives & Binaries
+# Archives, Packages & Raw Binary Blobs
 /[Aa]ssets/**/*.zip
 /[Aa]ssets/**/*.zip.meta
 /[Aa]ssets/**/*.7z
