@@ -2,7 +2,8 @@
 # Runs all 5 validation gates: meta integrity, asmdef syntax, C# guardrails, test suites, and heavy asset guardrails.
 
 param (
-    [double]$MaxTrackedAssetMB = 5.0
+    [double]$MaxNonLfsAssetMB = 5.0,
+    [double]$MaxLfsAssetMB = 20.0
 )
 
 $ErrorActionPreference = "Continue"
@@ -129,20 +130,25 @@ Write-Host "[OK] Test Harness structure valid" -ForegroundColor Green
 Write-Host ""
 
 # -------------------------------------------------------------------------
-# Gate 5: Git-Tracked Binary Assets & Size Guardrails
+# Gate 5: Hybrid Git LFS & Heavy Asset Guardrails
 # -------------------------------------------------------------------------
-Write-Host "[5/5] Checking Git-Tracked Binary Assets & Size Guardrails..." -ForegroundColor Yellow
+Write-Host "[5/5] Checking Hybrid Git LFS & Heavy Asset Guardrails..." -ForegroundColor Yellow
 
-$binaryExtensions = @(
-    ".png", ".jpg", ".jpeg", ".psd", ".psb", ".tga", ".tif", ".tiff", ".bmp", ".exr", ".hdr", ".webp", ".gif", ".svg",
+$lfsExtensions = @(
+    ".png", ".jpg", ".jpeg", ".tga", ".webp", ".gif", ".svg",
+    ".wav", ".ogg", ".mp3", ".flac", ".m4a", ".aif", ".aiff",
+    ".ttf", ".otf", ".fon", ".fnt"
+)
+
+$driveOnlyExtensions = @(
+    ".psd", ".psb", ".aseprite", ".ase", ".clip", ".ai", ".tif", ".tiff", ".bmp", ".exr", ".hdr",
     ".fbx", ".obj", ".blend", ".dae", ".3ds", ".max", ".glb", ".gltf",
-    ".wav", ".mp3", ".ogg", ".aif", ".aiff", ".flac", ".m4a",
     ".mp4", ".mov", ".webm", ".avi", ".mkv",
-    ".ttf", ".otf", ".fon", ".fnt",
     ".zip", ".7z", ".tar", ".gz", ".rar", ".bytes", ".bin", ".unitypackage"
 )
 
-$maxBytes = [long]($MaxTrackedAssetMB * 1MB)
+$maxNonLfsBytes = [long]($MaxNonLfsAssetMB * 1MB)
+$maxLfsBytes = [long]($MaxLfsAssetMB * 1MB)
 $trackedFiles = & git -C $projectRoot ls-files Assets
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  [ERROR] Failed to run 'git ls-files Assets'" -ForegroundColor Red
@@ -159,33 +165,69 @@ if ($LASTEXITCODE -ne 0) {
         $checkedTrackedCount++
         $item = Get-Item -LiteralPath $fullGitPath
         $ext = $item.Extension.ToLowerInvariant()
+        $normalizedRel = $relGitPath.Replace('\', '/')
 
-        if ($binaryExtensions -contains $ext) {
-            Write-Host "  [VIOLATION: Binary Asset Tracked in Git] $relGitPath" -ForegroundColor Red
+        if ($normalizedRel -match '^Assets/ExternalAssets/') {
+            Write-Host "  [VIOLATION: ExternalAssets Tracked in Git] $relGitPath" -ForegroundColor Red
             $gitViolations++
-        } elseif ($item.Length -gt $maxBytes) {
+            continue
+        }
+
+        if ($driveOnlyExtensions -contains $ext) {
+            Write-Host "  [VIOLATION: Drive-Only Heavy Asset Tracked in Git] $relGitPath" -ForegroundColor Red
+            $gitViolations++
+        } elseif ($lfsExtensions -contains $ext) {
+            $attrResult = & git -C $projectRoot check-attr filter -- $relGitPath
+            if ($LASTEXITCODE -ne 0 -or ($attrResult -notmatch ':\s*lfs\s*$')) {
+                Write-Host "  [VIOLATION: Runtime Binary Tracked Without Git LFS] $relGitPath" -ForegroundColor Red
+                $gitViolations++
+            } elseif ($item.Length -gt $maxLfsBytes) {
+                $sizeMB = [math]::Round($item.Length / 1MB, 2)
+                Write-Host "  [VIOLATION: Oversized LFS Asset] $relGitPath ($sizeMB MB > $MaxLfsAssetMB MB)" -ForegroundColor Red
+                $gitViolations++
+            }
+        } elseif ($item.Length -gt $maxNonLfsBytes) {
             $sizeMB = [math]::Round($item.Length / 1MB, 2)
-            Write-Host "  [VIOLATION: Heavy File Tracked in Git] $relGitPath ($sizeMB MB > $MaxTrackedAssetMB MB)" -ForegroundColor Red
+            Write-Host "  [VIOLATION: Heavy Non-LFS File Tracked in Git] $relGitPath ($sizeMB MB > $MaxNonLfsAssetMB MB)" -ForegroundColor Red
             $gitViolations++
         }
     }
 
-    $localBinaryFiles = Get-ChildItem -Path $assetsPath -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
-        $_.Extension -ine ".meta" -and ($binaryExtensions -contains $_.Extension.ToLowerInvariant())
+    $allAssetFiles = Get-ChildItem -Path $assetsPath -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
+        $_.Extension -ine ".meta"
     }
-    $localBinaryBytes = 0L
-    foreach ($lb in $localBinaryFiles) {
-        $localBinaryBytes += $lb.Length
+
+    $localLfsFiles = @()
+    $localDriveFiles = @()
+    $localLfsBytes = 0L
+    $localDriveBytes = 0L
+
+    foreach ($af in $allAssetFiles) {
+        $relFromAssets = $af.FullName.Substring($assetsPath.Length).TrimStart('\', '/')
+        $firstSeg = ($relFromAssets -split '[\\/]')[0]
+        $isExternal = ($firstSeg -ieq "ExternalAssets")
+        $ext = $af.Extension.ToLowerInvariant()
+
+        if ($isExternal -or ($driveOnlyExtensions -contains $ext)) {
+            $localDriveFiles += $af
+            $localDriveBytes += $af.Length
+        } elseif ($lfsExtensions -contains $ext) {
+            $localLfsFiles += $af
+            $localLfsBytes += $af.Length
+        }
     }
-    $localBinaryKB = [math]::Round($localBinaryBytes / 1KB, 2)
-    Write-Host "  [INFO] Local git-ignored binary assets under Assets/: $($localBinaryFiles.Count) files ($localBinaryKB KB) -> sync via scripts/sync-assets.ps1" -ForegroundColor DarkGray
+
+    $localLfsKB = [math]::Round($localLfsBytes / 1KB, 2)
+    $localDriveKB = [math]::Round($localDriveBytes / 1KB, 2)
+    Write-Host "  [INFO] Local Git LFS runtime assets under Assets/: $($localLfsFiles.Count) files ($localLfsKB KB)" -ForegroundColor DarkGray
+    Write-Host "  [INFO] Local Drive-only heavy assets under Assets/: $($localDriveFiles.Count) files ($localDriveKB KB) -> sync via scripts/sync-assets.ps1" -ForegroundColor DarkGray
 
     if ($gitViolations -gt 0) {
-        Write-Host "  Binary assets must stay out of Git (.gitignore) and be synced via scripts/sync-assets.ps1 -Export (Google Drive)." -ForegroundColor Yellow
-        Write-Host "[FAIL] Found $gitViolations Git-tracked binary/heavy asset violations" -ForegroundColor Red
+        Write-Host "  In-game 2D assets must use Git LFS (.gitattributes); heavy sources/3D/video/packages must stay out of Git (.gitignore) and sync via Google Drive." -ForegroundColor Yellow
+        Write-Host "[FAIL] Found $gitViolations hybrid asset guardrail violations" -ForegroundColor Red
         $failedChecks++
     } else {
-        Write-Host "[OK] Git binary guardrail passed ($checkedTrackedCount tracked files under Assets/ checked)" -ForegroundColor Green
+        Write-Host "[OK] Hybrid Git LFS & heavy asset guardrail passed ($checkedTrackedCount tracked files under Assets/ checked)" -ForegroundColor Green
     }
 }
 Write-Host ""
