@@ -55,5 +55,31 @@ namespace ArcherCraftor.Tests.EditMode
             Assert.AreEqual(88f, fullSpecs.damage, 0.001f);
             Assert.AreEqual(3, fullSpecs.pierce);
         }
+
+        [Test]
+        public void SpreadOffsetAndRotation_StayWithinConeBounds()
+        {
+            Assert.AreEqual(-60f, AimChargeMath.SampleSpreadOffsetDegrees(0f, 0f), 0.001f);
+            Assert.AreEqual(0f, AimChargeMath.SampleSpreadOffsetDegrees(0f, 0.5f), 0.001f);
+            Assert.AreEqual(60f, AimChargeMath.SampleSpreadOffsetDegrees(0f, 1f), 0.001f);
+
+            Assert.AreEqual(-30f, AimChargeMath.SampleSpreadOffsetDegrees(0.5f, 0f), 0.001f);
+            Assert.AreEqual(30f, AimChargeMath.SampleSpreadOffsetDegrees(0.5f, 1f), 0.001f);
+
+            Assert.AreEqual(0f, AimChargeMath.SampleSpreadOffsetDegrees(1f, 0f), 0.001f);
+            Assert.AreEqual(0f, AimChargeMath.SampleSpreadOffsetDegrees(1f, 1f), 0.001f);
+
+            UnityEngine.Vector2 baseDir = UnityEngine.Vector2.right;
+            for (int i = 0; i < 64; i++)
+            {
+                UnityEngine.Vector2 tapDir = AimChargeMath.ApplyRandomSpread(baseDir, 0f);
+                float tapAngle = UnityEngine.Mathf.Abs(UnityEngine.Vector2.SignedAngle(baseDir, tapDir));
+                Assert.LessOrEqual(tapAngle, 60.001f, "속사 발사 방향은 +-60도(총 120도) 부채꼴 범위 안이어야 함");
+
+                UnityEngine.Vector2 fullDir = AimChargeMath.ApplyRandomSpread(baseDir, 1f);
+                float fullAngle = UnityEngine.Mathf.Abs(UnityEngine.Vector2.SignedAngle(baseDir, fullDir));
+                Assert.AreEqual(0f, fullAngle, 0.001f, "풀차징 발사 방향은 정중앙이어야 함");
+            }
+        }
     }
 }
