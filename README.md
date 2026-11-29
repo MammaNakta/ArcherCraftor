@@ -30,31 +30,34 @@
 
 ---
 
-## 📦 바이너리 에셋 구글 드라이브 동기화 가이드 (`sync-assets.ps1`)
+## 📦 하이브리드 에셋 관리 및 구글 드라이브 동기화 가이드 (`Git LFS` + `sync-assets.ps1`)
 
-GitHub Git LFS 용량·대역폭 한도 문제를 원천 차단하기 위해, **전용 폴더를 강제하지 않고 `Assets/` 어느 위치에 작업하든 바이너리 에셋과 짝꿍 `.meta` 파일만 자동으로 Git에서 제외**하고 원래 경로 그대로 구글 드라이브 `.zip`으로 추출·복원합니다.
+GitHub 무료 플랜의 **Git LFS 월 10 GiB 한도**를 안전하게 활용하기 위해, 에셋을 **일반 Git(텍스트) / Git LFS(인게임 2D 바이너리) / Google Drive(대용량 원본·번들)** 3계층으로 분리 관리합니다.
 
 | 구분 | 관리 방식 | 포함 대상 |
 | :--- | :--- | :--- |
-| **Git (코드/텍스트)** | `git commit` & `push` | 스크립트(`.cs`), 씬(`.unity`), 프리팹(`.prefab`), 머티리얼(`.mat`), `.asset`, 애니메이션(`.anim`) |
-| **구글 드라이브 (바이너리)** | `scripts/sync-assets.ps1` | `Assets/` 어디에 만들든 이미지(`.png`, `.psd` 등), 모델(`.fbx`, `.blend` 등), 사운드(`.wav`, `.ogg` 등), 영상, 폰트 + 각 `.meta` |
+| **일반 Git (텍스트)** | `git commit` & `push` | 스크립트(`.cs`), 씬(`.unity`), 프리팹(`.prefab`), 머티리얼(`.mat`), `.asset`, `.anim`, `.controller`, `.meta` |
+| **Git LFS (인게임 2D)** | `git lfs` 자동 동기화 | 스프라이트/이미지(`.png`, `.jpg`, `.tga`, `.webp` 등), 사운드(`.wav`, `.ogg`, `.mp3` 등), 폰트(`.ttf`, `.otf` 등) |
+| **구글 드라이브 (대용량)** | `scripts/sync-assets.ps1` | 작업 원본(`.psd`, `.aseprite`, `.clip` 등), 3D(`.fbx`, `.blend`), 영상(`.mp4`), `.unitypackage`, `Assets/ExternalAssets/` + 각 `.meta` |
 
 ```powershell
-# 0) (선택) 내 PC의 구글 드라이브 zip 경로 1회 등록 (.asset-sync.local.json에 저장)
+# 최초 1회: 팀원 PC에서 Git LFS 훅 활성화
+git lfs install
+
+# 0) (선택) 대용량 원본용 구글 드라이브 zip 경로 1회 등록 (.asset-sync.local.json에 저장)
 powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -SetDefaultArchive "구글드라이브경로\ArcherCraftor_Assets.zip"
 
-# 1) 현재 로컬 바이너리 에셋 현황 확인
+# 1) 현재 Git LFS / Google Drive 에셋 현황 확인
 powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Status
 
-# 2) 내보내기(추출): Unity에서 .meta 생성 후, Assets/ 전체의 바이너리 + .meta를 원래 경로 그대로 zip 생성
+# 2) 대용량 원본 내보내기(추출): Unity에서 .meta 생성 후 Drive용 zip 생성 (.meta 누락 시 자동 차단)
 powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Export
-# (기본 경로 미설정 시: -ArchivePath "출력경로\ArcherCraftor_Assets.zip" 추가)
 
-# 3) 복원(가져오기): git pull 후, 구글 드라이브 zip을 풀어 원래 Assets/ 경로에 그대로 복원
+# 3) 대용량 원본 복원(가져오기): git pull 후 Drive용 zip을 풀어 원래 Assets/ 경로에 복원
 powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Import -CleanBeforeImport
 ```
 
-> **중요**: 새 에셋을 추가한 뒤 `-Export` 하기 전에는 **반드시 Unity 에디터를 한 번 열어 `.meta` 파일이 생성되게 해 주세요.** 그래야 팀원 PC에서 복원했을 때 씬/프리팹의 에셋 참조(GUID)가 깨지지 않습니다.
+> **중요**: 인게임 2D 스프라이트/사운드/폰트는 평소대로 `git pull`/`push`만으로 동기화됩니다. 구글 드라이브 대상 대용량 원본이나 `ExternalAssets/`를 추가한 뒤 `-Export` 하기 전에는 **반드시 Unity 에디터를 열어 `.meta` 파일이 생성되게 해 주세요.**
 
 ---
 
