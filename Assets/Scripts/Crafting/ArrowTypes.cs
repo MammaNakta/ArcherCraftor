@@ -9,7 +9,7 @@ namespace ArcherCraftor.Crafting
     {
         Standard, // 기본 화살 (무한 탄약)
         Impact,   // 충격 화살 (넉백 / 벽 충돌 기절)
-        Blast,    // 화염 폭발 화살 (탄막 소거 폭발 / 화염 장판)
+        Blast,    // 화염 폭발 화살 (착탄 폭발 / 화염 장판)
         Frost,    // 서리 속박 화살 (70% 둔화 / 광역 빙결)
         Spark,    // 번개 연쇄 화살 (연쇄 방전 / 낙뢰)
         Toxic     // 독성 안개 화살 (독 안개 / 방어력 약화)

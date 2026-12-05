@@ -4,7 +4,7 @@ using ArcherCraftor.Crafting;
 namespace ArcherCraftor.Combat
 {
     /// <summary>
-    /// 2D XY 평면에서 비행하며 적 탄막 상쇄(Counter-Shot)와 5종 특수 화살 기믹을 수행하는 투사체
+    /// 2D XY 평면에서 비행하며 적 타격 및 5종 특수 화살 기믹을 수행하는 투사체
     /// </summary>
     [RequireComponent(typeof(CircleCollider2D))]
     public class ArrowProjectile : MonoBehaviour
@@ -16,13 +16,8 @@ namespace ArcherCraftor.Combat
         [SerializeField] private float maxRange = 22f;
         [SerializeField] private int pierceCount = 1;
 
-        [Header("Counter-shot / Parry (2D)")]
-        [Tooltip("적 탄막을 요격하는 자석 반경(속사 시 조준각에 비례해 더 넓게 보정 가능)")]
-        [SerializeField] private float magneticParryRadius = 0.85f;
-        [SerializeField] private LayerMask enemyBulletLayer;
-
         [Header("VFX Prefabs")]
-        [SerializeField] private GameObject parrySparkPrefab;
+        [SerializeField] private GameObject explosionEffectPrefab;
         [SerializeField] private GameObject hitFleshPrefab;
         [SerializeField] private GameObject hitObstaclePrefab;
         [SerializeField] private Sprite zoneSprite;
@@ -36,23 +31,11 @@ namespace ArcherCraftor.Combat
         private bool isDisposed;
 
         private readonly Collider2D[] overlapBuffer = new Collider2D[32];
-        private ContactFilter2D bulletFilter;
         private ContactFilter2D allFilter;
 
         private void Awake()
         {
             remainingPierce = pierceCount;
-            if (enemyBulletLayer.value != 0)
-            {
-                bulletFilter = new ContactFilter2D();
-                bulletFilter.SetLayerMask(enemyBulletLayer);
-                bulletFilter.useLayerMask = true;
-            }
-            else
-            {
-                bulletFilter = ContactFilter2D.noFilter;
-            }
-
             allFilter = ContactFilter2D.noFilter;
         }
 
@@ -76,12 +59,6 @@ namespace ArcherCraftor.Combat
             remainingPierce = specs.pierce;
             maxRange = AimChargeMath.CalculateAimRange(chargeRatio, minRange, maxAimRange);
 
-            // 속사(차징 전)일수록 넓은 조준 부채꼴을 반영해 근접 요격 판정을 소폭 확대
-            if (chargeRatio < 0.25f)
-            {
-                magneticParryRadius = Mathf.Max(magneticParryRadius, 1.15f);
-            }
-
             if (arrowType == ArrowType.Toxic)
             {
                 remainingPierce += 1;
@@ -104,8 +81,6 @@ namespace ArcherCraftor.Combat
             transform.position += (Vector3)(moveDirection * stepDist);
             traveledDistance += stepDist;
 
-            CheckParryEnemyBullets();
-
             lifeTimer += Time.deltaTime;
             if (lifeTimer >= lifetime || traveledDistance >= maxRange)
             {
@@ -114,39 +89,6 @@ namespace ArcherCraftor.Combat
                     TriggerSpecialImpact(transform.position, null, hitObstacle: false);
                 }
                 DestroySelf();
-            }
-        }
-
-        private void CheckParryEnemyBullets()
-        {
-            int count = Physics2D.OverlapCircle((Vector2)transform.position, magneticParryRadius, bulletFilter, overlapBuffer);
-            for (int i = 0; i < count; i++)
-            {
-                Collider2D col = overlapBuffer[i];
-                if (col == null) continue;
-
-                if (col.TryGetComponent<EnemyBullet>(out var bullet) && bullet.CanBeParried && !bullet.IsDestroyed)
-                {
-                    bullet.OnParried(col.transform.position);
-                    SpawnEffect(parrySparkPrefab, col.transform.position);
-                    Core.GameManager.Instance?.AddParryCount();
-
-                    if (arrowType == ArrowType.Spark)
-                    {
-                        TriggerSparkChain(col.transform.position);
-                    }
-                    else if (arrowType == ArrowType.Blast)
-                    {
-                        TriggerBlastExplosion(col.transform.position, chargeRatio >= 0.5f);
-                    }
-
-                    remainingPierce--;
-                    if (remainingPierce <= 0)
-                    {
-                        DestroySelf();
-                        return;
-                    }
-                }
             }
         }
 
@@ -237,18 +179,13 @@ namespace ArcherCraftor.Combat
                 Collider2D col = overlapBuffer[i];
                 if (col == null) continue;
 
-                if (col.TryGetComponent<EnemyBullet>(out var bullet) && bullet.CanBeParried && !bullet.IsDestroyed)
-                {
-                    bullet.OnParried(col.transform.position);
-                    Core.GameManager.Instance?.AddParryCount();
-                }
-                else if (col.CompareTag("Enemy") && col.TryGetComponent<IDamageable>(out var enemyDmg))
+                if (col.CompareTag("Enemy") && col.TryGetComponent<IDamageable>(out var enemyDmg))
                 {
                     enemyDmg.TakeDamage(aoeDamage, center, Vector2.zero);
                 }
             }
 
-            SpawnEffect(parrySparkPrefab, center);
+            SpawnEffect(explosionEffectPrefab, center);
             if (isCharged)
             {
                 SpawnHazardZone(center, HazardZone2D.ZoneKind.FirePool, 2.8f, 3.5f, 9f);
@@ -259,8 +196,6 @@ namespace ArcherCraftor.Combat
         {
             bool isCharged = chargeRatio >= 0.5f;
             float chainRadius = isCharged ? 5.0f : 3.4f;
-            int maxBulletsCleared = isCharged ? 10 : 4;
-            int cleared = 0;
 
             int count = Physics2D.OverlapCircle((Vector2)center, chainRadius, allFilter, overlapBuffer);
             for (int i = 0; i < count; i++)
@@ -268,13 +203,7 @@ namespace ArcherCraftor.Combat
                 Collider2D col = overlapBuffer[i];
                 if (col == null) continue;
 
-                if (cleared < maxBulletsCleared && col.TryGetComponent<EnemyBullet>(out var bullet) && bullet.CanBeParried && !bullet.IsDestroyed)
-                {
-                    bullet.OnParried(col.transform.position);
-                    Core.GameManager.Instance?.AddParryCount();
-                    cleared++;
-                }
-                else if (col.CompareTag("Enemy") && col.TryGetComponent<IDamageable>(out var enemyDmg))
+                if (col.CompareTag("Enemy") && col.TryGetComponent<IDamageable>(out var enemyDmg))
                 {
                     enemyDmg.TakeDamage(isCharged ? damage * 0.85f : damage * 0.45f, col.transform.position, Vector2.zero);
                 }
@@ -344,12 +273,6 @@ namespace ArcherCraftor.Combat
         {
             isDisposed = true;
             Destroy(gameObject);
-        }
-
-        private void OnDrawGizmosSelected()
-        {
-            Gizmos.color = Color.cyan;
-            Gizmos.DrawWireSphere(transform.position, magneticParryRadius);
         }
     }
 }

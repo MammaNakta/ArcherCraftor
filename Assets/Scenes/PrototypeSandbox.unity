@@ -1181,7 +1181,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ArcherCraftor.Runtime::ArcherCraftor.Core.GameManager
   isGameOver: 0
-  parriedBulletsCount: 0
   enemiesDefeatedCount: 0
 --- !u!4 &1521250078
 Transform:

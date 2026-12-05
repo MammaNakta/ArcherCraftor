@@ -1,4 +1,4 @@
-﻿# ArcherCraftor - 아키텍처 및 시스템 설계 (ARCHITECTURE.md)
+# ArcherCraftor - 아키텍처 및 시스템 설계 (ARCHITECTURE.md)
 
 > 본 문서는 ArcherCraftor 프로젝트의 소프트웨어 아키텍처, 어셈블리 계층, 데이터 및 이벤트 흐름을 규정합니다.
 
@@ -54,12 +54,12 @@ graph TD
 
 | 모듈 (Namespace) | 주요 역할 | 주요 클래스 예시 | 의존 관계 |
 | :--- | :--- | :--- | :--- |
-| **`ArcherCraftor.Combat`** | 탄막 상쇄, 투사체 비행, 충돌 판정, 체력 및 대미지 파이프라인 | `ArrowProjectile`, `EnemyBullet`, `Health`, `IDamageable` | 독립 도메인 |
+| **`ArcherCraftor.Combat`** | 투사체 비행, 충돌 판정, 체력 및 대미지 파이프라인 | `ArrowProjectile`, `EnemyBullet`, `Health`, `IDamageable` | 독립 도메인 |
 | **`ArcherCraftor.Player`** | 쿼터뷰 8방향 이동, 360도 마우스 조준 회전, 활 차징 및 듀얼 발사 | `PlayerController`, `PlayerBow` | `Combat` 참조 |
 | **`ArcherCraftor.Enemy`** | 카이팅 거리 유지 이동, 탄막 에미터, 상태 머신 | `EnemyAI`, `EnemyBulletEmitter` | `Combat` 참조 |
 | **`ArcherCraftor.Crafting`** | 월드 자원 채집 루팅, 즉석 화살 조합 레시피, 퀴버 인벤토리 | `FieldCraftingManager`, `ArrowRecipe` | `Combat`, `Player` 연동 |
 | **`ArcherCraftor.Vision`** | 《Duckov》 스타일 쿼터뷰 FOV 절차적 원뿔 시야각 메시 및 그림자 마스킹 | `FieldOfView` | 독립 렌더링 |
-| **`ArcherCraftor.Core`** | Aim Peek 쿼터뷰 카메라 추적, 게임 매니저, 상쇄 통계 | `TopDownCameraFollow`, `GameManager` | 전역 이벤트 브리지 |
+| **`ArcherCraftor.Core`** | Aim Peek 쿼터뷰 카메라 추적, 게임 매니저, 처치 통계 | `TopDownCameraFollow`, `GameManager` | 전역 이벤트 브리지 |
 | **`ArcherCraftor.UI`** | 크로스헤어, 차징 인디케이터, HUD 체력바 | `AimReticleUI`, `InGameHUD` | 이벤트 구독 |
 | **`ArcherCraftor.Editor`** | 샌드박스 프로토타입 씬 자동 빌더 도구 | `ArcherCraftorSceneBuilder` | 런타임 전체 |
 
@@ -73,7 +73,6 @@ sequenceDiagram
     actor Player as 플레이어 입력
     participant Bow as PlayerBow
     participant Arrow as ArrowProjectile
-    participant Emitter as EnemyBullet
     participant Health as Health
     participant HUD as InGameHUD / AimReticleUI
 
@@ -84,13 +83,7 @@ sequenceDiagram
     Player->>Bow: 클릭 해제 (발사)
     Bow->>Arrow: Instantiate & Initialize(방향, 차징비율, 스펙)
     
-    loop 비행 중 탄막 감지
-        Arrow->>Emitter: CheckParryEnemyBullets (반경 내 오버랩)
-        alt 적 탄막 감지
-            Arrow->>Emitter: OnParried()
-            Emitter-->>Arrow: 탄막 소거 & 스파크 VFX
-        end
-    end
+    Arrow->>Arrow: 직선 비행 (사거리/수명 도달 시 소멸)
 
     Arrow->>Health: TakeDamage(damage)
     Health->>HUD: OnHealthChanged(current, max)

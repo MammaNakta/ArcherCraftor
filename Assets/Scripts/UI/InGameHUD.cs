@@ -7,7 +7,7 @@ using ArcherCraftor.Crafting;
 namespace ArcherCraftor.UI
 {
     /// <summary>
-    /// 체력바, 선택된 특수 화살(듀얼 퀴버), 보유 재료 수량, 탄막 상쇄/처치 통계, 게임오버 패널을 갱신하는 인게임 HUD
+    /// 체력바, 선택된 특수 화살(듀얼 퀴버), 보유 재료 수량, 처치 통계, 게임오버 패널을 갱신하는 인게임 HUD
     /// </summary>
     public class InGameHUD : MonoBehaviour
     {
@@ -49,7 +49,6 @@ namespace ArcherCraftor.UI
 
             if (GameManager.Instance != null)
             {
-                GameManager.Instance.OnParryCountChanged += OnStatsChanged;
                 GameManager.Instance.OnEnemyKilled += OnStatsChanged;
                 GameManager.Instance.OnPlayerDied += ShowGameOver;
                 RefreshCombatStats();
@@ -76,7 +75,6 @@ namespace ArcherCraftor.UI
 
             if (GameManager.Instance != null)
             {
-                GameManager.Instance.OnParryCountChanged -= OnStatsChanged;
                 GameManager.Instance.OnEnemyKilled -= OnStatsChanged;
                 GameManager.Instance.OnPlayerDied -= ShowGameOver;
             }
@@ -137,7 +135,7 @@ namespace ArcherCraftor.UI
         private void RefreshCombatStats()
         {
             if (combatStatsText == null || GameManager.Instance == null) return;
-            combatStatsText.text = $"탄막 상쇄: {GameManager.Instance.ParriedBulletsCount}   적 처치: {GameManager.Instance.EnemiesDefeatedCount}";
+            combatStatsText.text = $"적 처치: {GameManager.Instance.EnemiesDefeatedCount}";
         }
 
         private void ShowGameOver()

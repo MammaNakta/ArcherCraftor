@@ -1,5 +1,5 @@
 ---
-description: ArcherCraftor 전투 수식, 탄막 상쇄, 차징 조준 메커니즘 명세
+description: ArcherCraftor 전투 수식 및 차징 조준 메커니즘 명세
 globs: Assets/Scripts/Combat/**/*.cs, Assets/Scripts/Player/**/*.cs
 ---
 
@@ -11,7 +11,7 @@ globs: Assets/Scripts/Combat/**/*.cs, Assets/Scripts/Player/**/*.cs
 
 - **조준 부채꼴 각도**:
   $$\text{SpreadAngle}(C) = \text{Lerp}(120^\circ, 0^\circ, C)$$
-  - 속사(Tap, $C = 0$): $120^\circ$ (넓은 탄막 요격 범위)
+  - 속사(Tap, $C = 0$): $120^\circ$ (넓은 근접 견제 범위)
   - 완충(Full Charge, $C = 1.0$): $0^\circ$ (완전한 일직선 정밀 저격)
 
 - **조준 사거리**:
@@ -21,11 +21,3 @@ globs: Assets/Scripts/Combat/**/*.cs, Assets/Scripts/Player/**/*.cs
   - $\text{Speed} = \text{Lerp}(\text{BaseSpeed} \times 0.7, \text{BaseSpeed} \times 1.5, C)$
   - $\text{Damage} = \text{Lerp}(\text{BaseDamage} \times 0.5, \text{BaseDamage} \times 2.2, C)$
   - 관통 횟수: $C \ge 0.85$ 일 때 추가 관통 횟수 $+2$
-
-## 2. 탄막 요격 및 상쇄 (Magnetic Parry / Counter-Shot)
-- 플레이어의 화살은 비행 중 반경 $\text{magneticParryRadius}$ 내의 적 탄환(`EnemyBullet`)을 감지합니다.
-- 화살의 관통 횟수가 남아있으면:
-  1. 감지된 적 탄환의 `OnParried()`를 호출하여 탄막을 소거하고 스파크 파티클을 재생합니다.
-  2. 화살의 남은 관통 횟수를 1 차감합니다.
-  3. `GameManager.Instance.RegisterParry()`를 호출하여 상쇄 카운트를 기록합니다.
-

@@ -6,7 +6,7 @@ using ArcherCraftor.Combat;
 namespace ArcherCraftor.Core
 {
     /// <summary>
-    /// 게임 상태(상쇄 카운트, 처치 수, 플레이어 사망 및 R키 재시작)를 관리하는 전역 매니저
+    /// 게임 상태(처치 수, 플레이어 사망 및 R키 재시작)를 관리하는 전역 매니저
     /// </summary>
     public class GameManager : MonoBehaviour
     {
@@ -14,16 +14,13 @@ namespace ArcherCraftor.Core
 
         [Header("Game State")]
         [SerializeField] private bool isGameOver;
-        [SerializeField] private int parriedBulletsCount;
         [SerializeField] private int enemiesDefeatedCount;
 
         private Health playerHealth;
 
-        public event Action<int> OnParryCountChanged;
         public event Action<int> OnEnemyKilled;
         public event Action OnPlayerDied;
 
-        public int ParriedBulletsCount => parriedBulletsCount;
         public int EnemiesDefeatedCount => enemiesDefeatedCount;
         public bool IsGameOver => isGameOver;
 
@@ -63,12 +60,6 @@ namespace ArcherCraftor.Core
             {
                 RestartCurrentScene();
             }
-        }
-
-        public void AddParryCount()
-        {
-            parriedBulletsCount++;
-            OnParryCountChanged?.Invoke(parriedBulletsCount);
         }
 
         public void AddEnemyKill()

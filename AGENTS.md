@@ -10,8 +10,8 @@
 - **Git 저장소**: `https://github.com/MammaNakta/ArcherCraftor.git`
 - **엔진 및 버전**: Unity 6 (6000.3.22f1) / Universal Render Pipeline (URP)
 - **타겟 플랫폼**: PC (Steam / Standalone Windows), 키보드 & 마우스 조작
-- **장르**: 2D 탑다운 쿼터뷰 궁술 액션 슈터 (Tactical Archery & Bullet Intercept)
-- **핵심 레퍼런스**: 《Escape from Duckov》 스타일의 시야각(FOV) + 탄막 상쇄(Counter-Shot) 궁술 액션 + 현장 즉석 제작(Field Crafting)
+- **장르**: 2D 탑다운 쿼터뷰 궁술 액션 슈터 (Tactical Archery)
+- **핵심 레퍼런스**: 《Escape from Duckov》 스타일의 시야각(FOV) + 차징 조준 궁술 액션 + 현장 즉석 제작(Field Crafting)
 - **C# 버전**: C# 9.0 (.NET Standard 2.1)
 
 ---
@@ -20,7 +20,7 @@
 
 ### 2.1. 듀얼 퀴버(Dual Quiver) & 조작 체계
 1. **좌클릭 (Left Click) = 기본 화살 (무한 탄약)**
-   - `탭 (Tap, 속사)`: 조준 각도 120°, 사거리 짧음. 날아오는 적 탄막을 즉시 요격/상쇄.
+   - `탭 (Tap, 속사)`: 조준 각도 120°, 사거리 짧음. 근접 적 견제 및 빠른 대응.
    - `홀드 (Hold, 차징)`: 조준 각도 0°(완전 직선), 사거리 최대, 물리 피해 및 관통력 극대화.
 2. **우클릭 (Right Click) = 특수 화살 (소모 탄약, 현장 즉석 조합)**
    - 휠 스크롤로 탄종 변경 (`충격(넉백)` ↔ `화염(폭발)` ↔ `서리(빙결)` ↔ `번개(연쇄 전격)` ↔ `독성(지속 방깎)`).
@@ -40,7 +40,7 @@
 Assets/
 ├── Scripts/
 │   ├── ArcherCraftor.Runtime.asmdef      # 런타임 게임 시스템 루트 어셈블리
-│   ├── Combat/                           # 투사체, 대미지, 탄막 상쇄, 체력
+│   ├── Combat/                           # 투사체, 대미지, 체력
 │   ├── Player/                           # 플레이어 컨트롤러, 활 발사/차징 로직
 │   ├── Enemy/                            # 적 AI 상태머신, 탄막 에미터
 │   ├── Crafting/                         # 재료 수집, 화살 즉석 조합, 퀴버 인벤토리
@@ -55,7 +55,6 @@ Assets/
     │   ├── ArcherCraftor.Tests.EditMode.asmdef # 에디트모드 단위 테스트 어셈블리
     │   ├── HealthTests.cs
     │   ├── AimChargeMathTests.cs
-    │   ├── ArrowParryMathTests.cs
     │   └── FieldCraftingMathTests.cs
     ├── PlayMode/
     │   ├── ArcherCraftor.Tests.PlayMode.asmdef # 플레이모드 통합 테스트 어셈블리

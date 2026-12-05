@@ -146,11 +146,7 @@ MonoBehaviour:
   lifetime: 4
   maxRange: 22
   pierceCount: 1
-  magneticParryRadius: 0.85
-  enemyBulletLayer:
-    serializedVersion: 2
-    m_Bits: 512
-  parrySparkPrefab: {fileID: 35777832115205837, guid: 4050bc459014ec040bf96557e0fb50db, type: 3}
+  explosionEffectPrefab: {fileID: 35777832115205837, guid: 4050bc459014ec040bf96557e0fb50db, type: 3}
   hitFleshPrefab: {fileID: 0}
   hitObstaclePrefab: {fileID: 0}
   zoneSprite: {fileID: 21300000, guid: ed69aaa14d4670e418b662f1f190c654, type: 3}

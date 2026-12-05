@@ -9,7 +9,7 @@
 - [x] **에이전트 거버넌스 하네스 (Agent Governance)**
   - [x] `AGENTS.md` 루트 지침서 작성 (아키텍처 경계, 금지 패턴, 가드레일)
   - [x] `.agents/rules/coding-standards.md` C# 코딩 규칙 정의
-  - [x] `.agents/rules/combat-mechanics.md` 전투 수식 및 패링 명세 정의
+  - [x] `.agents/rules/combat-mechanics.md` 전투 수식 및 차징 조준 명세 정의
   - [x] `.agents/rules/crafting-inventory.md` 현장 즉석 조합 명세 정의
 - [x] **어셈블리 정의 및 구조화 (Assembly Definitions)**
   - [x] `Assets/Scripts/ArcherCraftor.Runtime.asmdef` 생성
@@ -20,7 +20,6 @@
   - [x] `Assets/Tests/EditMode/ArcherCraftor.Tests.EditMode.asmdef` 생성
   - [x] `Assets/Tests/EditMode/HealthTests.cs` (체력/대미지/힐/사망 단위 테스트)
   - [x] `Assets/Tests/EditMode/AimChargeMathTests.cs` (조준각/사거리/스펙 공식 테스트)
-  - [x] `Assets/Tests/EditMode/ArrowParryMathTests.cs` (탄막 상쇄 거리 판정 테스트)
   - [x] `Assets/Tests/EditMode/FieldCraftingMathTests.cs` (현장 즉석 제작/인벤토리 테스트)
   - [x] `Assets/Tests/PlayMode/ArcherCraftor.Tests.PlayMode.asmdef` 생성
   - [x] `Assets/Tests/PlayMode/ArrowFlightPlayModeTests.cs` (투사체 이동 통합 테스트)
@@ -45,7 +44,7 @@
   - [ ] 충격 화살(Impact): 넉백 및 벽 충돌 기절
   - [ ] 화염 화살(Blast): 착탄 폭발 및 장판 지속 대미지
   - [ ] 서리 화살(Frost): 이동 감속 및 광역 빙결
-  - [ ] 번개 화살(Spark): 탄막 간 연쇄 방전 소거
+  - [ ] 번개 화살(Spark): 적 간 연쇄 방전 피해
 - [ ] **3. UI / UX 고도화**
   - [ ] 조준선 옆 현재 선택된 특수 화살 아이콘 및 잔여 탄수 인디케이터
   - [ ] 현장 즉석 제작 즉발 피드백 (화살 조합 완료 사운드 및 플로팅 텍스트)
