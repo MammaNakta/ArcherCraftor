@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ArcherCraftor.Combat
 {
     /// <summary>
-    /// 2D XY 평면에서 비행하며 화살과 충돌 시 상쇄(패링)되거나 플레이어/장애물에 적중하는 적 탄환
+    /// 2D XY 평면에서 비행하며 플레이어/장애물에 적중하는 적 탄환
     /// </summary>
     [RequireComponent(typeof(CircleCollider2D))]
     public class EnemyBullet : MonoBehaviour
@@ -12,17 +12,14 @@ namespace ArcherCraftor.Combat
         [SerializeField] private float speed = 10f;
         [SerializeField] private float damage = 15f;
         [SerializeField] private float lifetime = 6f;
-        [SerializeField] private bool canBeParried = true;
 
         [Header("Effects")]
-        [SerializeField] private GameObject parrySparkEffectPrefab;
         [SerializeField] private GameObject hitEffectPrefab;
 
         private Vector2 moveDirection;
         private float lifeTimer;
         private bool isDestroyed;
 
-        public bool CanBeParried => canBeParried;
         public float Damage => damage;
         public bool IsDestroyed => isDestroyed;
 
@@ -72,22 +69,11 @@ namespace ArcherCraftor.Combat
             }
         }
 
-        /// <summary>
-        /// 플레이어 화살에 요격되어 상쇄(패링)되었을 때 호출
-        /// </summary>
-        public void OnParried(Vector3 parryPoint)
-        {
-            if (isDestroyed || !canBeParried) return;
-
-            SpawnEffect(parrySparkEffectPrefab, parryPoint);
-            DestroyBullet();
-        }
-
-        private void SpawnEffect(GameObject effectPrefab, Vector3? position = null)
+        private void SpawnEffect(GameObject effectPrefab)
         {
             if (effectPrefab != null)
             {
-                Vector3 spawnPos = position ?? transform.position;
+                Vector3 spawnPos = transform.position;
                 spawnPos.z = 0f;
                 Instantiate(effectPrefab, spawnPos, Quaternion.identity);
             }

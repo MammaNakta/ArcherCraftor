@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 8685709927733546997}
   - component: {fileID: 5922905292823026861}
   m_Layer: 0
-  m_Name: FX_ParrySpark
+  m_Name: FX_ImpactSpark
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

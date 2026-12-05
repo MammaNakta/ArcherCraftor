@@ -63,7 +63,7 @@ namespace ArcherCraftor.Editor
 
             // 3. 프리팹 생성
             GameObject sparkPrefab = CreateSparkVFXPrefab();
-            GameObject bulletPrefab = CreateEnemyBulletPrefab(bulletSprite, sparkPrefab);
+            GameObject bulletPrefab = CreateEnemyBulletPrefab(bulletSprite);
             GameObject arrowPrefab = CreateArrowPrefab(arrowSprite, sparkPrefab, circleSprite);
 
             // 4. 플레이어 (노란색 FOV 범위 미표시)
@@ -115,7 +115,7 @@ namespace ArcherCraftor.Editor
 
         private static GameObject CreateSparkVFXPrefab()
         {
-            GameObject spark = new GameObject("FX_ParrySpark");
+            GameObject spark = new GameObject("FX_ImpactSpark");
             var ps = spark.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.duration = 0.35f;
@@ -139,12 +139,12 @@ namespace ArcherCraftor.Editor
             }
 
             spark.AddComponent<ImpactEffect>();
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(spark, $"{PrefabsDir}/FX_ParrySpark.prefab");
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(spark, $"{PrefabsDir}/FX_ImpactSpark.prefab");
             Object.DestroyImmediate(spark);
             return prefab;
         }
 
-        private static GameObject CreateEnemyBulletPrefab(Sprite bulletSprite, GameObject sparkPrefab)
+        private static GameObject CreateEnemyBulletPrefab(Sprite bulletSprite)
         {
             GameObject bulletObj = new GameObject("EnemyBullet");
             int bulletLayer = LayerMask.NameToLayer("EnemyBullet");
@@ -161,10 +161,7 @@ namespace ArcherCraftor.Editor
             col.isTrigger = true;
             col.radius = 0.36f;
 
-            var bullet = bulletObj.AddComponent<EnemyBullet>();
-            SerializedObject so = new SerializedObject(bullet);
-            so.FindProperty("parrySparkEffectPrefab").objectReferenceValue = sparkPrefab;
-            so.ApplyModifiedProperties();
+            bulletObj.AddComponent<EnemyBullet>();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(bulletObj, $"{PrefabsDir}/EnemyBullet.prefab");
             Object.DestroyImmediate(bulletObj);
@@ -189,13 +186,8 @@ namespace ArcherCraftor.Editor
 
             var arrow = arrowObj.AddComponent<ArrowProjectile>();
             SerializedObject so = new SerializedObject(arrow);
-            so.FindProperty("parrySparkPrefab").objectReferenceValue = sparkPrefab;
+            so.FindProperty("explosionEffectPrefab").objectReferenceValue = sparkPrefab;
             so.FindProperty("zoneSprite").objectReferenceValue = circleSprite;
-            int bulletLayer = LayerMask.NameToLayer("EnemyBullet");
-            if (bulletLayer >= 0)
-            {
-                so.FindProperty("enemyBulletLayer").intValue = 1 << bulletLayer;
-            }
             so.ApplyModifiedProperties();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(arrowObj, $"{PrefabsDir}/ArrowProjectile.prefab");

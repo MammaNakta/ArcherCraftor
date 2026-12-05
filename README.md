@@ -1,6 +1,6 @@
 # ArcherCraftor (아처크래프터) - 기초 프로토타입 뼈대
 
-> 《이스케이프 프롬 덕코프(Escape from Duckov)》 스타일의 **3D 로우폴리 탑다운 쿼터뷰** + **궁술 탄막 상쇄(카운터샷) 액션** 프로토타입 프로젝트입니다.
+> 《이스케이프 프롬 덕코프(Escape from Duckov)》 스타일의 **3D 로우폴리 탑다운 쿼터뷰** + **차징 조준 궁술 액션** 프로토타입 프로젝트입니다.
 
 ---
 
@@ -11,7 +11,7 @@
 | **W, A, S, D** | 이동 | 캐릭터 이동 (탑다운 쿼터뷰 평면 기준) |
 | **마우스 이동** | 조준 & 회전 | 마우스 커서 방향으로 궁수 캐릭터 360도 실시간 회전 |
 | **마우스 휠 (Scroll)** | **특수 화살 선택** | 휠을 굴려 특수 화살 탄종(충격, 화염, 서리, 번개 등) 즉시 순환 선택 |
-| **좌클릭 (탭/홀드)** | **기본 화살 발사 (속사/차징)** | [무한 탄약] 빠른 탄막 요격/상쇄(탭) 및 관통 파워샷(홀드) |
+| **좌클릭 (탭/홀드)** | **기본 화살 발사 (속사/차징)** | [무한 탄약] 빠른 견제 속사(탭) 및 관통 파워샷(홀드) |
 | **우클릭 (탭/홀드)** | **특수 화살 발사 (속사/차징)** | [제작 소모] 선택된 특수 화살 즉발 발사(탭) 및 광역/특수 기믹 강화(홀드) |
 | **Space Bar** | 대시 (회피) | 이동 방향으로 순간 대시 (무적 회피) |
 | **R 키** | 씬 재시작 | 테스트 샌드박스 즉시 리셋 |
@@ -67,8 +67,8 @@ powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Import -CleanB
 Assets/
 ├── Scripts/
 │   ├── Combat/
-│   │   ├── ArrowProjectile.cs     # 관통 및 자석 히트박스(OverlapSphere) 기반 탄막 상쇄
-│   │   ├── EnemyBullet.cs         # 적 탄막 투사체 및 패링(OnParried) 연동
+│   │   ├── ArrowProjectile.cs     # 관통 비행 및 5종 특수 화살 착탄 기믹
+│   │   ├── EnemyBullet.cs         # 적 탄막 투사체 (플레이어/장애물 적중 처리)
 │   │   ├── Health.cs / IDamageable.cs # 피격/체력 및 무적/사망 처리
 │   │   └── ImpactEffect.cs        # 충돌 스파크/이펙트 자동 파괴
 │   ├── Player/
@@ -81,7 +81,7 @@ Assets/
 │   │   └── FieldOfView.cs         # 덕코프식 장애물 차단 절차적 원뿔 시야각 메시
 │   ├── Core/
 │   │   ├── TopDownCameraFollow.cs # 60도 쿼터뷰 + 마우스 조준 방향 Aim Peek 시야 확장
-│   │   └── GameManager.cs         # 상쇄 횟수 통계 및 게임 루프 관리
+│   │   └── GameManager.cs         # 처치 통계 및 게임 루프 관리
 │   ├── UI/
 │   │   ├── AimReticleUI.cs        # 마우스 크로스헤어, 사거리 링, 차징 게이지 UI
 │   │   └── InGameHUD.cs           # HP 슬라이더 및 플레이어 상태
@@ -98,5 +98,5 @@ Assets/
 - [에이전트 개발 하네스 규약 (AGENTS.md)](AGENTS.md) : 프로젝트 규칙, 어셈블리 경계, 텍스트(Git) vs 바이너리(구글 드라이브) 분리 원칙
 - [시스템 아키텍처 문서 (ARCHITECTURE.md)](docs/ARCHITECTURE.md) : 어셈블리 계층, 이벤트 시퀀스, 테스트 전략
 - [태스크 로드맵 및 백로그 (TASKS.md)](docs/TASKS.md) : 하네스 구축 현황 및 구현 백로그
-- [게임 기획 및 컨셉 문서 (GameConcept.md)](docs/GameConcept.md) : 조작 체계, 탄막 상쇄, 현장 즉석 제작 시스템
+- [게임 기획 및 컨셉 문서 (GameConcept.md)](docs/GameConcept.md) : 조작 체계, 차징 조준, 현장 즉석 제작 시스템
 - [스토리 및 세계관 문서 (Story.md)](docs/Story.md) : 세계관 배경, 주인공 설정, 챕터별 서사 및 연출 방식

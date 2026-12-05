@@ -144,6 +144,4 @@ MonoBehaviour:
   speed: 10
   damage: 15
   lifetime: 6
-  canBeParried: 1
-  parrySparkEffectPrefab: {fileID: 35777832115205837, guid: 4050bc459014ec040bf96557e0fb50db, type: 3}
   hitEffectPrefab: {fileID: 0}
