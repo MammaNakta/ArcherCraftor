@@ -25,6 +25,7 @@ namespace ArcherCraftor.Combat
         public float MaxHealth => maxHealth;
         public bool IsDead => currentHealth <= 0f;
         public bool IsInvulnerable => isInvulnerable;
+        public float VulnerabilityMultiplier => vulnerabilityMultiplier;
 
         private void Awake()
         {
@@ -60,6 +61,15 @@ namespace ArcherCraftor.Combat
         {
             vulnerabilityMultiplier = Mathf.Max(vulnerabilityMultiplier, damageMultiplier);
             vulnerabilityTimer = Mathf.Max(vulnerabilityTimer, duration);
+        }
+
+        /// <summary>
+        /// 정화 해독제 등으로 오염 취약 상태이상을 즉시 해제합니다.
+        /// </summary>
+        public void ClearVulnerability()
+        {
+            vulnerabilityMultiplier = 1f;
+            vulnerabilityTimer = 0f;
         }
 
         public void TakeDamage(float amount, Vector3 hitPoint, Vector3 hitNormal)

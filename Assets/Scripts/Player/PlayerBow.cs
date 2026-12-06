@@ -36,11 +36,14 @@ namespace ArcherCraftor.Player
         private float currentCharge;
         private float chargeTimer;
         private float cooldownTimer;
+        private float chargeSpeedBoostMultiplier = 1.0f;
+        private float chargeSpeedBoostTimer;
         private bool isCharging;
         private bool chargingSpecial;
 
         public event Action<float> OnChargeUpdated; // 0.0 ~ 1.0
         public event Action OnFired;
+        public event Action<bool> OnArrowFired; // true = special arrow (R), false = standard (L)
 
         public float CurrentChargeRatio => currentCharge;
         public bool IsCharging => isCharging;
@@ -57,6 +60,14 @@ namespace ArcherCraftor.Player
         private void Update()
         {
             cooldownTimer -= Time.deltaTime;
+            if (chargeSpeedBoostTimer > 0f)
+            {
+                chargeSpeedBoostTimer -= Time.deltaTime;
+                if (chargeSpeedBoostTimer <= 0f)
+                {
+                    chargeSpeedBoostMultiplier = 1.0f;
+                }
+            }
 
             HandleCraftingAndScrollInput();
             HandleBowInput();
@@ -70,7 +81,8 @@ namespace ArcherCraftor.Player
             float scroll = Input.mouseScrollDelta.y;
             if (Mathf.Abs(scroll) > 0.01f)
             {
-                crafting.CycleSpecialArrow(scroll > 0f ? 1 : -1);
+                // 휠 위로(scroll > 0) = UI 세로 레일 위쪽(index - 1), 아래로(scroll < 0) = 아래쪽(index + 1)
+                crafting.CycleSpecialArrow(scroll > 0f ? -1 : 1);
             }
 
             if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.E))
@@ -108,7 +120,7 @@ namespace ArcherCraftor.Player
 
             if (Input.GetMouseButton(activeMouseButton))
             {
-                chargeTimer += Time.deltaTime;
+                chargeTimer += Time.deltaTime * chargeSpeedBoostMultiplier;
                 currentCharge = chargeTimer <= quickShotThreshold * 0.5f
                     ? 0f
                     : Mathf.Clamp01((chargeTimer - quickShotThreshold * 0.5f) / Mathf.Max(0.1f, maxChargeTime - quickShotThreshold * 0.5f));
@@ -200,8 +212,18 @@ namespace ArcherCraftor.Player
             }
 
             OnFired?.Invoke();
+            OnArrowFired?.Invoke(wasSpecial);
             currentCharge = 0f;
             OnChargeUpdated?.Invoke(0f);
+        }
+
+        /// <summary>
+        /// 집중 연고 등 소모품으로 일정 시간 차징 속도 배율 증가
+        /// </summary>
+        public void ApplyChargeSpeedBoost(float multiplier, float duration)
+        {
+            chargeSpeedBoostMultiplier = Mathf.Max(chargeSpeedBoostMultiplier, Mathf.Clamp(multiplier, 1.0f, 3.0f));
+            chargeSpeedBoostTimer = Mathf.Max(chargeSpeedBoostTimer, duration);
         }
 
         public void CancelCharge()

@@ -37,6 +37,8 @@ namespace ArcherCraftor.Player
         private Vector2 dashDirection = Vector2.right;
 
         private float speedMultiplier = 1.0f;
+        private float speedBoostMultiplier = 1.0f;
+        private float speedBoostTimer;
         private float dashTimer;
         private float dashCooldownTimer;
         private bool isDashing;
@@ -79,6 +81,15 @@ namespace ArcherCraftor.Player
             if (mainCamera == null)
             {
                 mainCamera = Camera.main;
+            }
+
+            if (speedBoostTimer > 0f)
+            {
+                speedBoostTimer -= Time.deltaTime;
+                if (speedBoostTimer <= 0f)
+                {
+                    speedBoostMultiplier = 1.0f;
+                }
             }
 
             HandleInput();
@@ -153,7 +164,7 @@ namespace ArcherCraftor.Player
                 return;
             }
 
-            rb.linearVelocity = moveInput * (moveSpeed * speedMultiplier);
+            rb.linearVelocity = moveInput * (moveSpeed * speedMultiplier * speedBoostMultiplier);
         }
 
         private void StartDash()
@@ -192,6 +203,15 @@ namespace ArcherCraftor.Player
         public void SetSpeedMultiplier(float multiplier)
         {
             speedMultiplier = Mathf.Clamp(multiplier, 0.1f, 1.5f);
+        }
+
+        /// <summary>
+        /// 신속 영약 등 소모품으로 일정 시간 이동속도 배율 증가
+        /// </summary>
+        public void ApplySpeedBoost(float multiplier, float duration)
+        {
+            speedBoostMultiplier = Mathf.Max(speedBoostMultiplier, Mathf.Clamp(multiplier, 1.0f, 2.5f));
+            speedBoostTimer = Mathf.Max(speedBoostTimer, duration);
         }
     }
 }

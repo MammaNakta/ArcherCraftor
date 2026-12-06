@@ -2,6 +2,7 @@ using System.IO;
 using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEngine.EventSystems;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
@@ -29,6 +30,7 @@ namespace ArcherCraftor.Editor
             BuildSceneInternal(showDialog: true);
         }
 
+        [MenuItem("ArcherCraftor/Setup Prototype Sandbox Scene (Silent)")]
         public static void SetupPrototypeSceneBatch()
         {
             BuildSceneInternal(showDialog: false);
@@ -60,6 +62,7 @@ namespace ArcherCraftor.Editor
             GameObject gmObj = new GameObject("GameManager");
             gmObj.AddComponent<GameManager>();
             gmObj.AddComponent<FieldCraftingManager>();
+            gmObj.AddComponent<ConsumableQuickBarManager>();
 
             // 3. 프리팹 생성
             GameObject sparkPrefab = CreateSparkVFXPrefab();
@@ -75,8 +78,9 @@ namespace ArcherCraftor.Editor
             // 6. 고정된 적 1체 (5초마다 1발 조준 사격)
             CreateSingleStationaryEnemy(enemySprite, bulletPrefab);
 
-            // 7. 최소 조준선 UI
-            CreateMinimalUI(player, circleSprite, ringSprite);
+            // 7. 최소 조준선 및 3대 인게임 HUD (체력바, 1~5 소모품 바, 컴팩트 Dual Quiver)
+            HudSpriteBundle hudSprites = HudSpriteGenerator.GenerateAll();
+            CreateMinimalUI(player, circleSprite, ringSprite, hudSprites);
 
             // 8. 씬 저장 및 빌드 등록
             EditorSceneManager.SaveScene(newScene, ScenePath);
@@ -347,17 +351,27 @@ namespace ArcherCraftor.Editor
             respSo.ApplyModifiedProperties();
         }
 
-        private static void CreateMinimalUI(GameObject player, Sprite circleSprite, Sprite ringSprite)
+        private static void CreateMinimalUI(GameObject player, Sprite circleSprite, Sprite ringSprite, HudSpriteBundle hudSprites)
         {
+            if (Object.FindFirstObjectByType<EventSystem>() == null)
+            {
+                GameObject esObj = new GameObject("EventSystem");
+                esObj.AddComponent<EventSystem>();
+                esObj.AddComponent<StandaloneInputModule>();
+            }
+
             GameObject canvasObj = new GameObject("InGame_Canvas");
             var canvas = canvasObj.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvasObj.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
             canvasObj.AddComponent<GraphicRaycaster>();
 
-            // 마우스 크로스헤어 & 차징 링만 유지 (항상 보이는 범위 링/가이드 제거)
+            Font uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            // 마우스 크로스헤어 & 차징 링
             GameObject crosshairObj = new GameObject("AimCrosshair", typeof(RectTransform));
             crosshairObj.transform.SetParent(canvasObj.transform, false);
             var crosshairRect = crosshairObj.GetComponent<RectTransform>();
@@ -398,6 +412,346 @@ namespace ArcherCraftor.Editor
             aimSo.FindProperty("chargeFillImage").objectReferenceValue = chargeImg;
             aimSo.FindProperty("aimConeLine").objectReferenceValue = aimConeLine;
             aimSo.ApplyModifiedProperties();
+
+            // -----------------------------------------------------------------
+            // 1. 좌상단 체력바 (하단 파란 대시 바 제거, 우드+에메랄드 프레임)
+            // -----------------------------------------------------------------
+            GameObject healthRoot = CreateUiRect("HealthBarRoot", canvasObj.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(24f, -24f), new Vector2(360f, 68f));
+
+            GameObject hpBarFrame = CreateSlicedImage("HealthFrame", healthRoot.transform, hudSprites.woodFrame, Color.white,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(56f, 0f), new Vector2(296f, 46f));
+
+            GameObject hpTrack = CreateUiImage("HealthTrack", hpBarFrame.transform, hudSprites.bevelFill,
+                new Color(0.08f, 0.05f, 0.04f, 1f),
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero);
+            RectTransform hpTrackRect = hpTrack.GetComponent<RectTransform>();
+            hpTrackRect.offsetMin = new Vector2(12f, 9f);
+            hpTrackRect.offsetMax = new Vector2(-10f, -9f);
+
+            GameObject hpTrailObj = CreateUiImage("HealthTrail", hpTrack.transform, hudSprites.bevelFill,
+                new Color(0.86f, 0.16f, 0.18f, 1f),
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            Image hpTrailImg = hpTrailObj.GetComponent<Image>();
+            hpTrailImg.type = Image.Type.Filled;
+            hpTrailImg.fillMethod = Image.FillMethod.Horizontal;
+            hpTrailImg.fillOrigin = (int)Image.OriginHorizontal.Left;
+            hpTrailImg.fillAmount = 1f;
+
+            GameObject hpFillObj = CreateUiImage("HealthFill", hpTrack.transform, hudSprites.bevelFill,
+                new Color(0.18f, 0.80f, 0.34f, 1f),
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            Image hpFillImg = hpFillObj.GetComponent<Image>();
+            hpFillImg.type = Image.Type.Filled;
+            hpFillImg.fillMethod = Image.FillMethod.Horizontal;
+            hpFillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
+            hpFillImg.fillAmount = 1f;
+
+            Text hpText = CreateOutlinedText("HealthText", hpTrack.transform, uiFont, "HP 100/100", 20, TextAnchor.MiddleCenter, Color.white,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+            GameObject heartCrest = CreateSlicedImage("HeartCrest", healthRoot.transform, hudSprites.woodFrame, Color.white,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                Vector2.zero, new Vector2(68f, 68f));
+            CreateUiImage("HeartIcon", heartCrest.transform, hudSprites.heart, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(40f, 40f));
+
+            // -----------------------------------------------------------------
+            // 2. 하단 중앙 1~5번 소모품 퀵슬롯 바
+            // -----------------------------------------------------------------
+            GameObject consumableRoot = CreateSlicedImage("ConsumableBarRoot", canvasObj.transform, hudSprites.woodFrame, Color.white,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 22f), new Vector2(396f, 86f));
+            var hLayout = consumableRoot.AddComponent<HorizontalLayoutGroup>();
+            hLayout.padding = new RectOffset(12, 12, 9, 9);
+            hLayout.spacing = 8f;
+            hLayout.childAlignment = TextAnchor.MiddleCenter;
+            hLayout.childControlWidth = false;
+            hLayout.childControlHeight = false;
+            hLayout.childForceExpandWidth = false;
+            hLayout.childForceExpandHeight = false;
+
+            Button[] slotButtons = new Button[ConsumableQuickBarCore.SlotCount];
+            Image[] slotIcons = new Image[ConsumableQuickBarCore.SlotCount];
+            Text[] slotCounts = new Text[ConsumableQuickBarCore.SlotCount];
+            Image[] slotBorders = new Image[ConsumableQuickBarCore.SlotCount];
+            RectTransform[] slotRects = new RectTransform[ConsumableQuickBarCore.SlotCount];
+
+            int[] defaultCounts = { 3, 2, 1, 2, 0 };
+            for (int i = 0; i < ConsumableQuickBarCore.SlotCount; i++)
+            {
+                GameObject slotObj = CreateSlicedImage($"ConsumableSlot_{i + 1}", consumableRoot.transform, hudSprites.slotWell, Color.white,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(68f, 68f));
+                slotObj.GetComponent<Image>().raycastTarget = true;
+                Button btn = slotObj.AddComponent<Button>();
+                btn.targetGraphic = slotObj.GetComponent<Image>();
+
+                GameObject borderObj = CreateSlicedImage("BorderGlow", slotObj.transform, hudSprites.borderGlow,
+                    new Color(1f, 1f, 1f, 0.25f), Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+                Sprite initialItemSprite = (hudSprites.itemIcons != null && i < hudSprites.itemIcons.Length) ? hudSprites.itemIcons[i] : null;
+                GameObject iconObj = CreateUiImage("Icon", slotObj.transform, initialItemSprite, Color.white,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(44f, 44f));
+                Image iconImg = iconObj.GetComponent<Image>();
+                iconImg.enabled = initialItemSprite != null;
+
+                CreateOutlinedText("Hotkey", slotObj.transform, uiFont, (i + 1).ToString(), 15, TextAnchor.UpperLeft,
+                    new Color(0.99f, 0.85f, 0.45f, 1f),
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(5f, -3f), new Vector2(-8f, -6f));
+
+                string initCountText = i < 4 ? defaultCounts[i].ToString() : string.Empty;
+                Text countTxt = CreateOutlinedText("Count", slotObj.transform, uiFont, initCountText, 17, TextAnchor.LowerRight, Color.white,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(4f, 2f), new Vector2(-10f, -6f));
+
+                slotButtons[i] = btn;
+                slotIcons[i] = iconImg;
+                slotCounts[i] = countTxt;
+                slotBorders[i] = borderObj.GetComponent<Image>();
+                slotRects[i] = slotObj.GetComponent<RectTransform>();
+            }
+
+            GameObject toastObj = CreateUiRect("ActionToast", canvasObj.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 118f), new Vector2(460f, 34f));
+            CanvasGroup toastGroup = toastObj.AddComponent<CanvasGroup>();
+            toastGroup.alpha = 0f;
+            toastGroup.blocksRaycasts = false;
+            Text toastTxt = CreateOutlinedText("ToastText", toastObj.transform, uiFont, string.Empty, 20, TextAnchor.MiddleCenter,
+                new Color(1f, 0.90f, 0.58f, 1f), Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+            // -----------------------------------------------------------------
+            // 3. 우하단 컴팩트 Dual Quiver (배경 축소, 화살 아이콘 대폭 확대)
+            // -----------------------------------------------------------------
+            GameObject quiverRoot = CreateUiRect("DualQuiverRoot", canvasObj.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-22f, 22f), new Vector2(276f, 182f));
+
+            GameObject quiverBody = CreateSlicedImage("DualQuiverBody", quiverRoot.transform, hudSprites.woodFrame, Color.white,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                Vector2.zero, new Vector2(272f, 158f));
+
+            GameObject quiverTab = CreateSlicedImage("DualQuiverTab", quiverRoot.transform, hudSprites.woodFrame, Color.white,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-24f, 154f), new Vector2(142f, 26f));
+            CreateOutlinedText("TabTitle", quiverTab.transform, uiFont, "Dual Quiver", 14, TextAnchor.MiddleCenter,
+                new Color(1f, 0.94f, 0.80f, 1f), Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+            // L Card (기본 화살)
+            GameObject lCard = CreateUiRect("StandardCard", quiverBody.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(10f, -4f), new Vector2(96f, 138f));
+            CreateUiImage("MouseLIcon", lCard.transform, hudSprites.mouseL, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(-8f, -2f), new Vector2(16f, 20f));
+            CreateOutlinedText("MouseLText", lCard.transform, uiFont, "L", 14, TextAnchor.MiddleLeft,
+                new Color(1f, 0.86f, 0.45f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+                new Vector2(4f, -2f), new Vector2(22f, 20f));
+
+            GameObject lWell = CreateSlicedImage("StandardSlotWell", lCard.transform, hudSprites.slotWell, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 2f), new Vector2(92f, 92f));
+            CreateSlicedImage("StandardBorder", lWell.transform, hudSprites.borderGlow,
+                new Color(0.32f, 0.88f, 0.64f, 0.45f), Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            CreateUiImage("StandardArrowIcon", lWell.transform, hudSprites.arrowStandard, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(78f, 78f));
+
+            CreateOutlinedText("StandardLabel", lCard.transform, uiFont, "기본 (∞)", 14, TextAnchor.MiddleCenter,
+                new Color(1f, 0.94f, 0.80f, 1f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, -2f), new Vector2(96f, 22f));
+
+            // R Card (특수 화살)
+            GameObject rCard = CreateUiRect("SpecialCard", quiverBody.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(114f, -4f), new Vector2(98f, 138f));
+            CreateOutlinedText("MouseRText", rCard.transform, uiFont, "R", 14, TextAnchor.MiddleRight,
+                new Color(1f, 0.86f, 0.45f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(1f, 1f),
+                new Vector2(-4f, -2f), new Vector2(22f, 20f));
+            CreateUiImage("MouseRIcon", rCard.transform, hudSprites.mouseR, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(8f, -2f), new Vector2(16f, 20f));
+
+            GameObject rWell = CreateSlicedImage("SpecialSlotWell", rCard.transform, hudSprites.slotWell, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 2f), new Vector2(92f, 92f));
+            GameObject rBorder = CreateSlicedImage("SpecialBorder", rWell.transform, hudSprites.borderGlow,
+                new Color(1f, 0.72f, 0.2f, 0.9f), Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            GameObject rAura = CreateUiImage("SpecialAura", rWell.transform, hudSprites.glowDisc,
+                new Color(1f, 0.72f, 0.2f, 0.35f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(8f, 8f), new Vector2(74f, 74f));
+            GameObject rArrowImg = CreateUiImage("SpecialArrowIcon", rWell.transform, hudSprites.arrowSpecial, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(78f, 78f));
+
+            GameObject qcBadge = CreateUiImage("QuickCraftBadge", rWell.transform, hudSprites.bevelFill,
+                new Color(0.96f, 0.66f, 0.14f, 1f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(4f, 4f), new Vector2(36f, 18f));
+            CreateOutlinedText("QuickCraftText", qcBadge.transform, uiFont, "즉석", 11, TextAnchor.MiddleCenter,
+                Color.white, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            qcBadge.SetActive(false);
+
+            Text rLabel = CreateOutlinedText("SpecialLabel", rCard.transform, uiFont, "충격 (2/10)", 14, TextAnchor.MiddleCenter,
+                new Color(1f, 0.94f, 0.80f, 1f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, -2f), new Vector2(98f, 22f));
+
+            // W Wheel Rail (우측 끝 5속성 세로 레일)
+            GameObject wRail = CreateUiRect("WheelRail", quiverBody.transform,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(-8f, -2f), new Vector2(38f, 140f));
+            CreateUiImage("MouseWIcon", wRail.transform, hudSprites.mouseW, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -2f), new Vector2(16f, 20f));
+
+            GameObject railList = CreateUiRect("ElementIcons", wRail.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 2f), new Vector2(30f, 114f));
+            var vLayout = railList.AddComponent<VerticalLayoutGroup>();
+            vLayout.spacing = 2f;
+            vLayout.childAlignment = TextAnchor.MiddleCenter;
+            vLayout.childControlWidth = false;
+            vLayout.childControlHeight = false;
+            vLayout.childForceExpandWidth = false;
+            vLayout.childForceExpandHeight = false;
+
+            Button[] railBtns = new Button[5];
+            Image[] railHighs = new Image[5];
+            Image[] railIcons = new Image[5];
+            for (int i = 0; i < 5; i++)
+            {
+                GameObject eObj = CreateUiImage($"WheelElem_{i}", railList.transform, hudSprites.borderGlow,
+                    new Color(0.08f, 0.08f, 0.08f, 0.45f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(21f, 21f));
+                eObj.GetComponent<Image>().raycastTarget = true;
+                Button eBtn = eObj.AddComponent<Button>();
+                eBtn.targetGraphic = eObj.GetComponent<Image>();
+
+                GameObject eIcon = CreateUiImage("Icon", eObj.transform, hudSprites.elemIcons[i], Color.white,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(15f, 15f));
+
+                railBtns[i] = eBtn;
+                railHighs[i] = eObj.GetComponent<Image>();
+                railIcons[i] = eIcon.GetComponent<Image>();
+            }
+
+            // InGameHUD 연결
+            var hud = canvasObj.AddComponent<InGameHUD>();
+            SerializedObject hudSo = new SerializedObject(hud);
+            hudSo.FindProperty("healthFillImage").objectReferenceValue = hpFillImg;
+            hudSo.FindProperty("healthTrailImage").objectReferenceValue = hpTrailImg;
+            hudSo.FindProperty("healthText").objectReferenceValue = hpText;
+            hudSo.FindProperty("playerHealth").objectReferenceValue = player.GetComponent<Health>();
+            hudSo.FindProperty("playerBow").objectReferenceValue = player.GetComponent<PlayerBow>();
+
+            SetArrayProperty(hudSo, "consumableSlotButtons", slotButtons);
+            SetArrayProperty(hudSo, "consumableSlotIcons", slotIcons);
+            SetArrayProperty(hudSo, "consumableSlotCounts", slotCounts);
+            SetArrayProperty(hudSo, "consumableSlotBorders", slotBorders);
+            SetArrayProperty(hudSo, "consumableSlotRects", slotRects);
+            SetArrayProperty(hudSo, "consumableItemSprites", hudSprites.itemIcons);
+            hudSo.FindProperty("toastText").objectReferenceValue = toastTxt;
+            hudSo.FindProperty("toastCanvasGroup").objectReferenceValue = toastGroup;
+
+            hudSo.FindProperty("standardCardRect").objectReferenceValue = lCard.GetComponent<RectTransform>();
+            hudSo.FindProperty("specialCardRect").objectReferenceValue = rCard.GetComponent<RectTransform>();
+            hudSo.FindProperty("specialArrowTipImage").objectReferenceValue = rArrowImg.GetComponent<Image>();
+            hudSo.FindProperty("specialArrowAuraImage").objectReferenceValue = rAura.GetComponent<Image>();
+            hudSo.FindProperty("specialArrowBorderImage").objectReferenceValue = rBorder.GetComponent<Image>();
+            hudSo.FindProperty("specialArrowLabelText").objectReferenceValue = rLabel;
+            hudSo.FindProperty("quickCraftBadgeObject").objectReferenceValue = qcBadge;
+            SetArrayProperty(hudSo, "wheelRailButtons", railBtns);
+            SetArrayProperty(hudSo, "wheelRailHighlights", railHighs);
+            SetArrayProperty(hudSo, "wheelRailIcons", railIcons);
+            hudSo.ApplyModifiedProperties();
+        }
+
+        private static GameObject CreateUiRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size)
+        {
+            var obj = new GameObject(name, typeof(RectTransform));
+            obj.transform.SetParent(parent, false);
+            var rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            return obj;
+        }
+
+        private static GameObject CreateUiImage(string name, Transform parent, Sprite sprite, Color color, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size)
+        {
+            GameObject obj = CreateUiRect(name, parent, anchorMin, anchorMax, pivot, pos, size);
+            var img = obj.AddComponent<Image>();
+            img.sprite = sprite;
+            img.color = color;
+            img.raycastTarget = false;
+            return obj;
+        }
+
+        private static GameObject CreateSlicedImage(string name, Transform parent, Sprite sprite, Color color, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size)
+        {
+            GameObject obj = CreateUiImage(name, parent, sprite, color, anchorMin, anchorMax, pivot, pos, size);
+            obj.GetComponent<Image>().type = Image.Type.Sliced;
+            return obj;
+        }
+
+        private static Text CreateOutlinedText(string name, Transform parent, Font font, string content, int fontSize, TextAnchor alignment, Color color,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            var obj = new GameObject(name, typeof(RectTransform));
+            obj.transform.SetParent(parent, false);
+            var rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = pivot;
+            if (anchorMin == anchorMax)
+            {
+                rt.anchoredPosition = offsetMin;
+                rt.sizeDelta = offsetMax;
+            }
+            else
+            {
+                rt.offsetMin = offsetMin;
+                rt.offsetMax = offsetMax;
+            }
+
+            var txt = obj.AddComponent<Text>();
+            txt.font = font;
+            txt.text = content;
+            txt.fontSize = fontSize;
+            txt.fontStyle = FontStyle.Bold;
+            txt.alignment = alignment;
+            txt.color = color;
+            txt.raycastTarget = false;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            var outline = obj.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
+            return txt;
+        }
+
+        private static void SetArrayProperty<T>(SerializedObject so, string propName, T[] values) where T : Object
+        {
+            SerializedProperty prop = so.FindProperty(propName);
+            prop.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++)
+            {
+                prop.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+            }
         }
 
         #region Procedural 2D Sprite Generators
