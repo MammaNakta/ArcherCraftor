@@ -1,6 +1,7 @@
 ---
+trigger: glob
 description: ArcherCraftor 전투 수식 및 차징 조준 메커니즘 명세
-globs: Assets/Scripts/Combat/**/*.cs, Assets/Scripts/Player/**/*.cs
+globs: **/Assets/Scripts/Combat/**/*.cs, **/Assets/Scripts/Player/**/*.cs
 ---
 
 # ArcherCraftor 전투 메커니즘 규칙 명세

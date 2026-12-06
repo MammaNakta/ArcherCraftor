@@ -86,6 +86,10 @@ Assets/
    - **Git LFS 관리 대상 (`.gitattributes`, `filter=lfs`)**: 인게임 실사용 2D 바이너리 — 이미지/스프라이트(`.png`, `.jpg`, `.jpeg`, `.tga`, `.webp`, `.gif`, `.svg`), 오디오(`.wav`, `.ogg`, `.mp3`, `.flac`, `.m4a`, `.aif`, `.aiff`), 폰트(`.ttf`, `.otf`, `.fon`, `.fnt`). 팀원은 `git lfs install` 후 일반 `git pull`/`push`만으로 자동 동기화합니다.
    - **구글 드라이브 동기화 대상 (`.gitignore` 제외 + `scripts/sync-assets.ps1`)**: 대용량 작업 원본(`.psd`, `.psb`, `.aseprite`, `.ase`, `.clip`, `.ai`, `.tif`, `.tiff`, `.bmp`, `.exr`, `.hdr`), 3D 모델(`.fbx`, `.obj`, `.blend`, `.dae`, `.3ds`, `.max`, `.glb`, `.gltf`), 영상(`.mp4`, `.mov`, `.webm`, `.avi`, `.mkv`), 패키지/아카이브(`.unitypackage`, `.zip`, `.7z` 등) 및 `Assets/ExternalAssets/` 번들 폴더와 짝꿍 `.meta` 파일.
    - 구글 드라이브 대상 대용량 에셋을 추가/수정한 뒤에는 **반드시 Unity 에디터를 열어 `.meta`가 생성된 상태에서 `scripts/sync-assets.ps1 -Export`를 실행**해야 팀원 간 GUID 참조가 깨지지 않습니다.
+6. **한국어 Git 커밋 메시지 고정 원칙**:
+   - 모든 `git commit` 및 `git push` 대상 커밋 메시지는 **반드시 한국어(한글)**로 작성해야 합니다. (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`, `test:` 등 Conventional Commit 접두사 뒤에 한글 요약 필수, 본문 작성 시에도 한국어 유지)
+   - 저장소의 `.githooks/commit-msg` 및 `.githooks/pre-push` 훅과 `scripts/harness/check-commit-msg.ps1`로 자동 검증·차단되며, `--no-verify`로 훅을 우회하는 행위를 금지합니다.
+   - 최초 클론 및 팀원 셋업 시 반드시 `powershell -ExecutionPolicy Bypass -File scripts/harness/install-git-hooks.ps1`를 실행해 `core.hooksPath=.githooks` 및 UTF-8 커밋 인코딩을 활성화합니다.
 
 ---
 
@@ -94,16 +98,20 @@ Assets/
 코드 변경 후에는 반드시 하네스 검증 스크립트를 실행하여 정합성을 확인합니다:
 
 ```powershell
-# 1. 메타 파일, 어셈블리, 코드 규칙, 하이브리드 Git LFS/대용량 에셋 가드레일 통합 점검
+# 1. 메타 파일, 어셈블리, 코드 규칙, 하이브리드 에셋, Git 훅/한국어 커밋 메시지 통합 점검
 powershell -ExecutionPolicy Bypass -File scripts/harness/verify.ps1
 
-# 2. 메타 파일 정합성 전용 검사
+# 2. 한국어 Git 커밋/푸시 훅 활성화 (최초 클론 시 1회 실행) 및 커밋 메시지 검증
+powershell -ExecutionPolicy Bypass -File scripts/harness/install-git-hooks.ps1
+powershell -ExecutionPolicy Bypass -File scripts/harness/check-commit-msg.ps1 -CheckHeadOrUnpushed
+
+# 3. 메타 파일 정합성 전용 검사
 powershell -ExecutionPolicy Bypass -File scripts/harness/check-meta.ps1
 
-# 3. 유니티 테스트 실행 (에디터 연동 시)
+# 4. 유니티 테스트 실행 (에디터 연동 시)
 powershell -ExecutionPolicy Bypass -File scripts/harness/run-tests.ps1
 
-# 4. 대용량 원본·번들 에셋 구글 드라이브 동기화 (경로 보존형 추출/복원)
+# 5. 대용량 원본·번들 에셋 구글 드라이브 동기화 (경로 보존형 추출/복원)
 powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Status
 powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -SetDefaultArchive "구글드라이브경로\ArcherCraftor_Assets.zip"
 powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Export
@@ -117,4 +125,23 @@ powershell -ExecutionPolicy Bypass -File scripts/sync-assets.ps1 -Import -CleanB
 - [스토리 및 세계관 설정 (Story.md)](docs/Story.md)
 - [시스템 아키텍처 상세 (ARCHITECTURE.md)](docs/ARCHITECTURE.md)
 - [태스크 로드맵 및 백로그 (TASKS.md)](docs/TASKS.md)
+
+---
+
+## 7. 멀티 에이전트 역할 하네스 (`.agent`)
+
+Git을 통해 팀원 전체가 동일하게 공유하는 **6개 전문 역할 에이전트 번들(`archercraftor-studio`)**이 [`.agent/`](.agent/README.md)에 구성되어 있습니다 (`git pull` 시 자동 적용, 로컬 절대 경로 미사용).
+
+| 번호 | 직무 | Subagent | Skill | 핵심 담당 |
+| :---: | :--- | :--- | :--- | :--- |
+| 1 | **기획 / 설계** | `game-designer` | `planning-design` | GDD, 전투·제작 밸런스, 스토리, `DD-XX`, `TASKS.md` |
+| 2 | **코딩** | `unity-coder` | `unity-coding` | Unity 6 C# 런타임, 어셈블리 경계, 테스트, `verify.ps1` |
+| 3 | **디자인** | `art-ui-designer` | `art-ui-design` | 2D 분리 파츠 스프라이트, HUD/조준선 UI, LFS/Drive 에셋 |
+| 4 | **이펙트** | `vfx-tech-artist` | `vfx-effects` | URP 셰이더, Verlet 스카프, 화살통 발광, 5속성 VFX |
+| 5 | **배포** | `release-engineer` | `build-release` | 5단계 릴리스 게이트, Windows/Steam 빌드, SteamPipe |
+| 6 | **마케팅** | `marketing-strategist` | `game-marketing` | Steam 스토어 카피(한/영), 트레일러, Devlog, Next Fest |
+
+- 사용 및 팀원 온보딩 가이드: [`.agent/README.md`](.agent/README.md)
+- 직무 간 표준 인수인계 규약: [`.agent/handoff-protocol.md`](.agent/handoff-protocol.md)
+
 

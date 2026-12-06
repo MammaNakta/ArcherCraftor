@@ -8,9 +8,10 @@
 
 - [x] **에이전트 거버넌스 하네스 (Agent Governance)**
   - [x] `AGENTS.md` 루트 지침서 작성 (아키텍처 경계, 금지 패턴, 가드레일)
-  - [x] `.agents/rules/coding-standards.md` C# 코딩 규칙 정의
-  - [x] `.agents/rules/combat-mechanics.md` 전투 수식 및 차징 조준 명세 정의
-  - [x] `.agents/rules/crafting-inventory.md` 현장 즉석 조합 명세 정의
+  - [x] `.agent/plugins/archercraftor-studio/rules/coding-standards.md` C# 코딩 규칙 정의
+  - [x] `.agent/plugins/archercraftor-studio/rules/combat-mechanics.md` 전투 수식 및 차징 조준 명세 정의
+  - [x] `.agent/plugins/archercraftor-studio/rules/crafting-inventory.md` 현장 즉석 조합 명세 정의
+  - [x] `.agent/plugins/archercraftor-studio/` 6개 직무 에이전트·스킬·규칙 통합 하네스 구축 (기획/설계, 코딩, 디자인, 이펙트, 배포, 마케팅)
 - [x] **어셈블리 정의 및 구조화 (Assembly Definitions)**
   - [x] `Assets/Scripts/ArcherCraftor.Runtime.asmdef` 생성
   - [x] `Assets/Scripts/Editor/ArcherCraftor.Editor.asmdef` 생성

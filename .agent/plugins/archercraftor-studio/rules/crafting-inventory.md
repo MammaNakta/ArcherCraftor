@@ -1,6 +1,7 @@
 ---
+trigger: glob
 description: 현장 즉석 제작(Field Quick-Crafting) 및 퀴버 인벤토리 규칙
-globs: Assets/Scripts/Crafting/**/*.cs, Assets/Scripts/Player/**/*.cs
+globs: **/Assets/Scripts/Crafting/**/*.cs, **/Assets/Scripts/Player/**/*.cs
 ---
 
 # ArcherCraftor 현장 즉석 제작 & 퀴버 시스템 규칙
@@ -23,8 +24,8 @@ globs: Assets/Scripts/Crafting/**/*.cs, Assets/Scripts/Player/**/*.cs
 | **화염 폭발 화살 (Blast)** | 기본화살 1 + 화염 열매 1 | 속사: 소형 폭발 / 차징: 대형 화염 장판 지속딜 |
 | **서리 속박 화살 (Frost)** | 기본화살 1 + 서리 버섯 1 | 속사: 이동속도 70% 둔화 / 차징: 주변 광역 빙결 |
 | **번개 연쇄 화살 (Spark)** | 기본화살 1 + 정전기 결정 1 | 속사: 주변 적 연쇄 방전 / 차징: 착탄 대상 낙뢰 |
+| **독성 안개 화살 (Toxic)** | 기본화살 1 + 독낭 분말 1 | 속사: 관통 후 독 안개 생성 / 차징: 방어력 약화 지속 독구름 폭발 |
 
 ## 3. 즉석 조합(Quick-Craft) UX 동작
 - 잔여 특수 화살이 0발인 상태에서 우클릭 발사 시도시, 재료가 충분하면 즉시 1발을 현장 제작하여 딜레이 없이 발사해야 합니다.
 - `Q` 키 또는 `E` 키를 누르면 현재 선택된 화살을 보유 재료 한도 내에서 일괄 제작합니다.
-

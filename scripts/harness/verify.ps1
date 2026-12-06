@@ -1,9 +1,10 @@
 # verify.ps1 - ArcherCraftor project-wide harness verification script
-# Runs all 5 validation gates: meta integrity, asmdef syntax, C# guardrails, test suites, and heavy asset guardrails.
+# Runs all 6 validation gates: meta integrity, asmdef syntax, C# guardrails, test suites, heavy asset guardrails, and Git hooks / Korean commit policy.
 
 param (
     [double]$MaxNonLfsAssetMB = 5.0,
-    [double]$MaxLfsAssetMB = 20.0
+    [double]$MaxLfsAssetMB = 20.0,
+    [switch]$SkipHooksPathCheck = $false
 )
 
 $ErrorActionPreference = "Continue"
@@ -23,7 +24,7 @@ $failedChecks = 0
 # -------------------------------------------------------------------------
 # Gate 1: Unity .meta File Integrity Check
 # -------------------------------------------------------------------------
-Write-Host "[1/5] Checking Unity .meta file integrity..." -ForegroundColor Yellow
+Write-Host "[1/6] Checking Unity .meta file integrity..." -ForegroundColor Yellow
 $metaScript = Join-Path $PSScriptRoot "check-meta.ps1"
 if (Test-Path $metaScript) {
     & powershell -ExecutionPolicy Bypass -File $metaScript
@@ -41,7 +42,7 @@ Write-Host ""
 # -------------------------------------------------------------------------
 # Gate 2: Assembly Definition (.asmdef) Validation
 # -------------------------------------------------------------------------
-Write-Host "[2/5] Checking Assembly Definitions (.asmdef)..." -ForegroundColor Yellow
+Write-Host "[2/6] Checking Assembly Definitions (.asmdef)..." -ForegroundColor Yellow
 $asmdefFiles = Get-ChildItem -Path $assetsPath -Recurse -Filter "*.asmdef"
 $asmdefError = $false
 
@@ -71,7 +72,7 @@ Write-Host ""
 # -------------------------------------------------------------------------
 # Gate 3: C# Code Static Analysis & Guardrails
 # -------------------------------------------------------------------------
-Write-Host "[3/5] C# Code Guardrail Static Analysis..." -ForegroundColor Yellow
+Write-Host "[3/6] C# Code Guardrail Static Analysis..." -ForegroundColor Yellow
 $csFiles = Get-ChildItem -Path $scriptsPath -Recurse -Filter "*.cs"
 $codeViolations = 0
 
@@ -110,7 +111,7 @@ Write-Host ""
 # -------------------------------------------------------------------------
 # Gate 4: Test Harness & Package Configuration
 # -------------------------------------------------------------------------
-Write-Host "[4/5] Checking Test Harness & Package Environment..." -ForegroundColor Yellow
+Write-Host "[4/6] Checking Test Harness & Package Environment..." -ForegroundColor Yellow
 $manifestPath = Join-Path $projectRoot "Packages\manifest.json"
 if (Test-Path $manifestPath) {
     $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
@@ -132,7 +133,7 @@ Write-Host ""
 # -------------------------------------------------------------------------
 # Gate 5: Hybrid Git LFS & Heavy Asset Guardrails
 # -------------------------------------------------------------------------
-Write-Host "[5/5] Checking Hybrid Git LFS & Heavy Asset Guardrails..." -ForegroundColor Yellow
+Write-Host "[5/6] Checking Hybrid Git LFS & Heavy Asset Guardrails..." -ForegroundColor Yellow
 
 $lfsExtensions = @(
     ".png", ".jpg", ".jpeg", ".tga", ".webp", ".gif", ".svg",
@@ -229,6 +230,56 @@ if ($LASTEXITCODE -ne 0) {
     } else {
         Write-Host "[OK] Hybrid Git LFS & heavy asset guardrail passed ($checkedTrackedCount tracked files under Assets/ checked)" -ForegroundColor Green
     }
+}
+Write-Host ""
+
+# -------------------------------------------------------------------------
+# Gate 6: Git Hooks & Korean Commit Message Harness
+# -------------------------------------------------------------------------
+Write-Host "[6/6] Checking Git Hooks & Korean Commit Message Harness..." -ForegroundColor Yellow
+
+$gate6Failed = $false
+$requiredHookFiles = @(
+    ".githooks\commit-msg",
+    ".githooks\pre-push",
+    ".githooks\post-checkout",
+    ".githooks\post-commit",
+    ".githooks\post-merge",
+    "scripts\harness\check-commit-msg.ps1"
+)
+
+foreach ($relHook in $requiredHookFiles) {
+    $fullHook = Join-Path $projectRoot $relHook
+    if (-not (Test-Path -LiteralPath $fullHook -PathType Leaf)) {
+        Write-Host "  [MISSING] Required Git hook/validator file: $relHook" -ForegroundColor Red
+        $gate6Failed = $true
+    }
+}
+
+if (-not $SkipHooksPathCheck) {
+    $hooksPath = (& git -C $projectRoot config --get core.hooksPath 2>$null)
+    if ($LASTEXITCODE -ne 0 -or ([string]$hooksPath).Trim() -ne ".githooks") {
+        Write-Host "  [FAIL] git core.hooksPath is not set to '.githooks' (current: '$hooksPath')." -ForegroundColor Red
+        Write-Host "  Run: powershell -ExecutionPolicy Bypass -File scripts/harness/install-git-hooks.ps1" -ForegroundColor Yellow
+        $gate6Failed = $true
+    } else {
+        Write-Host "  [OK] git core.hooksPath = .githooks" -ForegroundColor Gray
+    }
+}
+
+$commitCheckScript = Join-Path $PSScriptRoot "check-commit-msg.ps1"
+if (Test-Path -LiteralPath $commitCheckScript -PathType Leaf) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $commitCheckScript -CheckHeadOrUnpushed
+    if ($LASTEXITCODE -ne 0) {
+        $gate6Failed = $true
+    }
+}
+
+if ($gate6Failed) {
+    Write-Host "[FAIL] Git hooks / Korean commit message harness check failed" -ForegroundColor Red
+    $failedChecks++
+} else {
+    Write-Host "[OK] Git hooks & Korean commit message harness passed" -ForegroundColor Green
 }
 Write-Host ""
 

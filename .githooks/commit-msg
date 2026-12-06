@@ -1,0 +1,19 @@
+#!/bin/sh
+REPO_ROOT=$(git rev-parse --show-toplevel)
+SCRIPT="$REPO_ROOT/scripts/harness/check-commit-msg.ps1"
+
+if [ ! -f "$SCRIPT" ]; then
+  echo "[ERROR] Commit message validator not found: $SCRIPT" >&2
+  exit 1
+fi
+
+if command -v pwsh >/dev/null 2>&1; then
+  pwsh -NoProfile -ExecutionPolicy Bypass -File "$SCRIPT" -MessageFile "$1"
+  exit $?
+elif command -v powershell.exe >/dev/null 2>&1; then
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$SCRIPT" -MessageFile "$1"
+  exit $?
+else
+  echo "[ERROR] PowerShell (pwsh or powershell.exe) is required to validate Korean commit messages." >&2
+  exit 1
+fi

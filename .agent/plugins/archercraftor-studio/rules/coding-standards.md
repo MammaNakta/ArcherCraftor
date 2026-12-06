@@ -1,6 +1,7 @@
 ---
+trigger: glob
 description: ArcherCraftor Unity C# 코딩 컨벤션 및 품질 규칙
-globs: Assets/Scripts/**/*.cs, Assets/Tests/**/*.cs
+globs: **/Assets/Scripts/**/*.cs, **/Assets/Tests/**/*.cs
 ---
 
 # ArcherCraftor C# 코딩 표준 및 규칙

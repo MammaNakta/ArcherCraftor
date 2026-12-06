@@ -1,0 +1,28 @@
+#!/bin/sh
+REPO_ROOT=$(git rev-parse --show-toplevel)
+GIT_DIR_PATH=$(git rev-parse --git-dir)
+SCRIPT="$REPO_ROOT/scripts/harness/check-commit-msg.ps1"
+TMP_STDIN="$GIT_DIR_PATH/pre-push-stdin.$$"
+
+trap 'rm -f "$TMP_STDIN"' EXIT HUP INT TERM
+cat > "$TMP_STDIN"
+
+if [ ! -f "$SCRIPT" ]; then
+  echo "[ERROR] Commit message validator not found: $SCRIPT" >&2
+  exit 1
+fi
+
+if command -v pwsh >/dev/null 2>&1; then
+  pwsh -NoProfile -ExecutionPolicy Bypass -File "$SCRIPT" -PrePushInputFile "$TMP_STDIN" || exit $?
+elif command -v powershell.exe >/dev/null 2>&1; then
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$SCRIPT" -PrePushInputFile "$TMP_STDIN" || exit $?
+else
+  echo "[ERROR] PowerShell (pwsh or powershell.exe) is required to validate Korean commit messages." >&2
+  exit 1
+fi
+
+command -v git-lfs >/dev/null 2>&1 || {
+  printf >&2 "\n%s\n\n" "This repository is configured for Git LFS but 'git-lfs' was not found on your path. If you no longer wish to use Git LFS, remove this hook by deleting the 'pre-push' file in the hooks directory (set by 'core.hookspath'; usually '.git/hooks')."
+  exit 2
+}
+git lfs pre-push "$@" < "$TMP_STDIN"
