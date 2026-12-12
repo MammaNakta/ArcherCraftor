@@ -180,27 +180,28 @@ namespace ArcherCraftor.Player
                 }
             }
 
-            Vector2 aimDirection = playerController.AimDirection;
-            if (aimDirection.sqrMagnitude < 0.001f)
+            Vector3 aimDirection3D = playerController.AimDirection3D;
+            if (aimDirection3D.sqrMagnitude < 0.001f)
             {
-                aimDirection = Vector2.right;
+                aimDirection3D = Vector3.forward;
             }
 
-            Vector2 shootDirection = AimChargeMath.ApplyRandomSpread(aimDirection, releasedCharge);
+            Vector3 shootDirection3D = AimChargeMath.ApplyRandomSpreadXZ(aimDirection3D, releasedCharge);
+            float aimHeight = playerController.AimPlaneHeight;
 
             Vector3 spawnPosition = firePoint != null
                 ? firePoint.position
-                : transform.position + (Vector3)(shootDirection * 0.6f);
-            spawnPosition.z = 0f;
+                : playerController.AimOriginWorld + shootDirection3D * 0.6f;
+            spawnPosition.y = aimHeight;
 
             if (arrowPrefab != null)
             {
-                float angle = Mathf.Atan2(shootDirection.y, shootDirection.x) * Mathf.Rad2Deg;
-                GameObject arrowObj = Instantiate(arrowPrefab, spawnPosition, Quaternion.Euler(0f, 0f, angle));
+                Quaternion rot = Quaternion.LookRotation(shootDirection3D, Vector3.up);
+                GameObject arrowObj = Instantiate(arrowPrefab, spawnPosition, rot);
                 if (arrowObj.TryGetComponent<ArrowProjectile>(out var arrow))
                 {
                     arrow.Initialize(
-                        shootDirection,
+                        shootDirection3D,
                         releasedCharge,
                         baseSpeed,
                         baseDamage,

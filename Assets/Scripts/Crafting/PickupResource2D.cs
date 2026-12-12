@@ -3,9 +3,9 @@ using UnityEngine;
 namespace ArcherCraftor.Crafting
 {
     /// <summary>
-    /// 2D 월드에 드롭/배치된 채집 재료 오브젝트. 플레이어가 근접하면 자석처럼 끌려와 자동 획득됩니다.
+    /// 3D XZ 월드에 드롭/배치된 채집 재료 오브젝트. 플레이어가 근접하면 자석처럼 끌려와 자동 획득됩니다.
     /// </summary>
-    [RequireComponent(typeof(CircleCollider2D))]
+    [RequireComponent(typeof(SphereCollider))]
     public class PickupResource2D : MonoBehaviour
     {
         [Header("Resource Settings")]
@@ -29,7 +29,8 @@ namespace ArcherCraftor.Crafting
             resourceType = type;
             amount = Mathf.Max(1, quantity);
 
-            if (TryGetComponent<SpriteRenderer>(out var sr))
+            SpriteRenderer sr = GetComponentInChildren<SpriteRenderer>();
+            if (sr != null)
             {
                 sr.color = ArrowVisualProfile.GetResourceColor(resourceType);
             }
@@ -40,7 +41,7 @@ namespace ArcherCraftor.Crafting
             basePosition = transform.position;
             bobOffset = Random.Range(0f, Mathf.PI * 2f);
 
-            var col = GetComponent<CircleCollider2D>();
+            var col = GetComponent<SphereCollider>();
             col.isTrigger = true;
 
             GameObject player = GameObject.FindGameObjectWithTag("Player");
@@ -54,23 +55,23 @@ namespace ArcherCraftor.Crafting
         {
             if (isCollected || playerTarget == null) return;
 
-            Vector2 toPlayer = (Vector2)(playerTarget.position - transform.position);
-            float distSq = toPlayer.sqrMagnitude;
+            Vector3 delta = playerTarget.position - transform.position;
+            delta.y = 0f;
+            float distSq = delta.sqrMagnitude;
 
             if (distSq <= magnetRadius * magnetRadius)
             {
-                Vector3 nextPos = Vector3.MoveTowards(transform.position, playerTarget.position, pullSpeed * Time.deltaTime);
-                nextPos.z = 0f;
-                transform.position = nextPos;
+                Vector3 targetXZ = new Vector3(playerTarget.position.x, basePosition.y, playerTarget.position.z);
+                transform.position = Vector3.MoveTowards(transform.position, targetXZ, pullSpeed * Time.deltaTime);
             }
             else
             {
                 float bob = Mathf.Sin(Time.time * bobFrequency + bobOffset) * bobAmplitude;
-                transform.position = new Vector3(basePosition.x, basePosition.y + bob, 0f);
+                transform.position = new Vector3(basePosition.x, basePosition.y + bob, basePosition.z);
             }
         }
 
-        private void OnTriggerEnter2D(Collider2D other)
+        private void OnTriggerEnter(Collider other)
         {
             if (isCollected) return;
             if (!other.CompareTag("Player")) return;

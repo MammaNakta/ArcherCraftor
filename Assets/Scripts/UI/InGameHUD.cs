@@ -60,6 +60,17 @@ namespace ArcherCraftor.UI
         [SerializeField] private Image[] wheelRailHighlights = new Image[5];
         [SerializeField] private Image[] wheelRailIcons = new Image[5];
 
+        [Header("Dash Charges (Bottom-Right)")]
+        [SerializeField] private PlayerController playerController;
+        [SerializeField] private RectTransform dashCardRect;
+        [SerializeField] private Image dashIconImage;
+        [SerializeField] private Image dashAuraImage;
+        [SerializeField] private Image dashBorderImage;
+        [SerializeField] private Image dashCooldownOverlay;
+        [SerializeField] private Text dashCountText;
+        [SerializeField] private GameObject[] dashPipContainers = new GameObject[DashChargeCore.MaxAllowedCharges];
+        [SerializeField] private Image[] dashPipFills = new Image[DashChargeCore.MaxAllowedCharges];
+
         [Header("Legacy / Optional Summary")]
         [SerializeField] private Image selectedArrowColorBadge;
         [SerializeField] private Text selectedArrowText;
@@ -73,6 +84,10 @@ namespace ArcherCraftor.UI
         private readonly float[] consumablePulseTimers = new float[ConsumableQuickBarCore.SlotCount];
         private float standardPulseTimer;
         private float specialPulseTimer;
+        private float dashPulseTimer;
+        private int lastDashCurrent = -1;
+        private int lastDashMax = -1;
+        private bool dashIsRecharging;
         private float targetHealthRatio = 1f;
         private float trailHealthRatio = 1f;
         private float trailDelayTimer;
@@ -102,6 +117,13 @@ namespace ArcherCraftor.UI
             if (playerBow != null)
             {
                 playerBow.OnArrowFired += OnPlayerArrowFired;
+            }
+
+            if (playerController != null)
+            {
+                playerController.OnDashChargesChanged += OnDashChargesChanged;
+                playerController.OnDashStarted += OnDashStarted;
+                OnDashChargesChanged(playerController.CurrentDashSnapshot);
             }
 
             if (FieldCraftingManager.Instance != null)
@@ -146,6 +168,7 @@ namespace ArcherCraftor.UI
             UpdateHealthTrail(dt);
             UpdatePulseAnimations(dt);
             UpdateToastFade(dt);
+            UpdateDashRechargeVisuals();
         }
 
         private void OnDestroy()
@@ -158,6 +181,12 @@ namespace ArcherCraftor.UI
             if (playerBow != null)
             {
                 playerBow.OnArrowFired -= OnPlayerArrowFired;
+            }
+
+            if (playerController != null)
+            {
+                playerController.OnDashChargesChanged -= OnDashChargesChanged;
+                playerController.OnDashStarted -= OnDashStarted;
             }
 
             if (FieldCraftingManager.Instance != null)
@@ -200,13 +229,14 @@ namespace ArcherCraftor.UI
 
         private void ResolvePlayerReferences()
         {
-            if (playerHealth != null && playerBow != null) return;
+            if (playerHealth != null && playerBow != null && playerController != null) return;
 
             GameObject player = GameObject.FindGameObjectWithTag("Player");
             if (player == null) return;
 
             if (playerHealth == null) playerHealth = player.GetComponent<Health>();
             if (playerBow == null) playerBow = player.GetComponent<PlayerBow>();
+            if (playerController == null) playerController = player.GetComponent<PlayerController>();
         }
 
         private void BindButtons()
@@ -321,6 +351,7 @@ namespace ArcherCraftor.UI
 
             UpdateCardPulse(standardCardRect, ref standardPulseTimer, dt);
             UpdateCardPulse(specialCardRect, ref specialPulseTimer, dt);
+            UpdateCardPulse(dashCardRect, ref dashPulseTimer, dt);
         }
 
         private void UpdateCardPulse(RectTransform rect, ref float timer, float dt)
@@ -557,6 +588,104 @@ namespace ArcherCraftor.UI
                     Color iconCol = elemColor;
                     iconCol.a = isSelected ? 1.0f : 0.55f;
                     wheelRailIcons[i].color = iconCol;
+                }
+            }
+        }
+
+        private void OnDashStarted()
+        {
+            dashPulseTimer = 0.14f;
+        }
+
+        private void OnDashChargesChanged(DashChargeSnapshot snapshot)
+        {
+            if (lastDashMax > 0 && snapshot.maxCharges > lastDashMax)
+            {
+                dashPulseTimer = 0.14f;
+            }
+
+            dashIsRecharging = snapshot.currentCharges < snapshot.maxCharges;
+
+            if (dashCountText != null && (snapshot.currentCharges != lastDashCurrent || snapshot.maxCharges != lastDashMax))
+            {
+                dashCountText.text = $"대시 {snapshot.currentCharges}/{snapshot.maxCharges}";
+                lastDashCurrent = snapshot.currentCharges;
+                lastDashMax = snapshot.maxCharges;
+            }
+
+            if (dashPipContainers != null)
+            {
+                for (int i = 0; i < dashPipContainers.Length; i++)
+                {
+                    if (dashPipContainers[i] != null)
+                    {
+                        dashPipContainers[i].SetActive(i < snapshot.maxCharges);
+                    }
+                }
+            }
+
+            bool hasCharge = snapshot.currentCharges > 0;
+            if (dashIconImage != null)
+            {
+                dashIconImage.color = snapshot.isDashing
+                    ? new Color(0.85f, 1.0f, 1.0f, 1f)
+                    : (hasCharge ? Color.white : new Color(0.65f, 0.72f, 0.78f, 0.55f));
+            }
+
+            if (dashAuraImage != null)
+            {
+                dashAuraImage.color = snapshot.isDashing
+                    ? new Color(0.45f, 0.98f, 0.96f, 0.52f)
+                    : (hasCharge ? new Color(0.26f, 0.90f, 0.86f, 0.34f) : new Color(0.26f, 0.90f, 0.86f, 0.08f));
+            }
+
+            if (dashBorderImage != null)
+            {
+                dashBorderImage.color = snapshot.isDashing
+                    ? new Color(0.60f, 1.0f, 0.98f, 1f)
+                    : (hasCharge ? new Color(0.26f, 0.90f, 0.86f, 0.90f) : new Color(0.35f, 0.45f, 0.52f, 0.45f));
+            }
+
+            ApplyDashProgressVisuals(snapshot.currentCharges, snapshot.maxCharges, snapshot.nextChargeProgress);
+        }
+
+        private void UpdateDashRechargeVisuals()
+        {
+            if (playerController == null || !dashIsRecharging) return;
+
+            ApplyDashProgressVisuals(
+                playerController.CurrentDashCharges,
+                playerController.MaxDashCharges,
+                playerController.DashNextChargeProgress);
+        }
+
+        private void ApplyDashProgressVisuals(int current, int max, float nextProgress)
+        {
+            if (dashCooldownOverlay != null)
+            {
+                dashCooldownOverlay.fillAmount = current > 0 ? 0f : Mathf.Clamp01(1f - nextProgress);
+            }
+
+            if (dashPipFills == null) return;
+
+            for (int i = 0; i < dashPipFills.Length; i++)
+            {
+                Image fillImg = dashPipFills[i];
+                if (i >= max || fillImg == null) continue;
+
+                if (i < current)
+                {
+                    fillImg.fillAmount = 1f;
+                    fillImg.color = new Color(0.26f, 0.92f, 0.86f, 1f);
+                }
+                else if (i == current)
+                {
+                    fillImg.fillAmount = Mathf.Clamp01(nextProgress);
+                    fillImg.color = new Color(0.28f, 0.68f, 0.96f, 0.90f);
+                }
+                else
+                {
+                    fillImg.fillAmount = 0f;
                 }
             }
         }

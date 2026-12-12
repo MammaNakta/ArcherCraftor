@@ -6,6 +6,7 @@ using UnityEngine.TestTools;
 using UnityEngine.UI;
 using ArcherCraftor.Combat;
 using ArcherCraftor.Crafting;
+using ArcherCraftor.Player;
 using ArcherCraftor.UI;
 
 namespace ArcherCraftor.Tests.PlayMode
@@ -163,6 +164,74 @@ namespace ArcherCraftor.Tests.PlayMode
             yield return null;
             Assert.AreEqual(ArrowType.Frost, FieldCraftingManager.Instance.SelectedSpecialArrow);
             Assert.AreEqual("서리 (2/10)", specialLabel.text);
+        }
+
+        [UnityTest]
+        public IEnumerator DashHud_TwoDefaultCharges_RechargeAndModifierExpansion_WorkLive()
+        {
+            yield return LoadPrototypeScene();
+
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            Assert.IsNotNull(player);
+            PlayerController controller = player.GetComponent<PlayerController>();
+            Assert.IsNotNull(controller);
+
+            GameObject canvas = GameObject.Find("InGame_Canvas");
+            Assert.IsNotNull(canvas);
+
+            Transform dashRoot = canvas.transform.Find("DashStatusRoot");
+            Assert.IsNotNull(dashRoot, "우하단 대시 HUD(DashStatusRoot)가 씬에 존재해야 합니다.");
+
+            Text dashCountText = dashRoot.Find("DashFrame/DashCountText").GetComponent<Text>();
+            Image dashCooldownOverlay = dashRoot.Find("DashFrame/DashSlotWell/DashCooldownOverlay").GetComponent<Image>();
+            GameObject pip0 = dashRoot.Find("DashFrame/DashChargePips/DashChargePip_0").gameObject;
+            GameObject pip1 = dashRoot.Find("DashFrame/DashChargePips/DashChargePip_1").gameObject;
+            GameObject pip2 = dashRoot.Find("DashFrame/DashChargePips/DashChargePip_2").gameObject;
+            GameObject pip3 = dashRoot.Find("DashFrame/DashChargePips/DashChargePip_3").gameObject;
+
+            Assert.AreEqual(2, controller.MaxDashCharges);
+            Assert.AreEqual(2, controller.CurrentDashCharges);
+            Assert.AreEqual("대시 2/2", dashCountText.text);
+            Assert.IsTrue(pip0.activeSelf);
+            Assert.IsTrue(pip1.activeSelf);
+            Assert.IsFalse(pip2.activeSelf);
+            Assert.IsFalse(pip3.activeSelf);
+
+            // 1차 대시 소비 (1/2)
+            Assert.IsTrue(controller.TryStartDash());
+            Assert.AreEqual(1, controller.CurrentDashCharges);
+            Assert.AreEqual("대시 1/2", dashCountText.text);
+
+            yield return new WaitForSeconds(0.25f);
+
+            // 2차 대시 소비 (0/2) + 재충전 오버레이 표시 + 3차 즉시 대시 차단
+            Assert.IsTrue(controller.TryStartDash());
+            Assert.AreEqual(0, controller.CurrentDashCharges);
+            Assert.AreEqual("대시 0/2", dashCountText.text);
+            Assert.Greater(dashCooldownOverlay.fillAmount, 0f);
+            Assert.IsFalse(controller.TryStartDash(), "대시 중이거나 충전 횟수가 0이면 추가 대시가 불가능해야 함");
+
+            yield return new WaitForSeconds(0.25f);
+
+            // 아이템(+1) 및 스킬(+1, 재충전 20% 단축) 모디파이어 적용 -> 최대 4회 확장
+            Assert.IsTrue(controller.SetDashChargeModifier("item_gale_boots", DashChargeModifierCategory.Item, 1, 1.0f));
+            Assert.IsTrue(controller.SetDashChargeModifier("skill_wind_step", DashChargeModifierCategory.Skill, 1, 0.8f));
+            Assert.AreEqual(4, controller.MaxDashCharges);
+            Assert.IsTrue(pip2.activeSelf);
+            Assert.IsTrue(pip3.activeSelf);
+            StringAssert.EndsWith("/4", dashCountText.text);
+
+            // 1.0초 대기 후 최소 1회 이상 재충전 확인
+            yield return new WaitForSeconds(1.0f);
+            Assert.GreaterOrEqual(controller.CurrentDashCharges, 1);
+
+            // 모디파이어 해제 시 기본 최대치 2회로 원복
+            controller.RemoveDashChargeModifier("item_gale_boots");
+            controller.RemoveDashChargeModifier("skill_wind_step");
+            Assert.AreEqual(2, controller.MaxDashCharges);
+            Assert.IsFalse(pip2.activeSelf);
+            Assert.IsFalse(pip3.activeSelf);
+            StringAssert.EndsWith("/2", dashCountText.text);
         }
     }
 }

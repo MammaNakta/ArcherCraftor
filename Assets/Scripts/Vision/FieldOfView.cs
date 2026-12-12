@@ -32,7 +32,7 @@ namespace ArcherCraftor.Vision
 
         private void Start()
         {
-            viewMesh = new Mesh { name = "FOV_2D_Mesh" };
+            viewMesh = new Mesh { name = "FOV_XZ_Mesh" };
             viewMeshFilter = GetComponent<MeshFilter>();
             viewMeshFilter.mesh = viewMesh;
 
@@ -95,12 +95,12 @@ namespace ArcherCraftor.Vision
             for (int i = 0; i < vertexCount - 1; i++)
             {
                 vertices[i + 1] = transform.InverseTransformPoint(viewPoints[i]);
-                vertices[i + 1].z = 0f;
+                vertices[i + 1].y = 0f;
 
                 if (i < vertexCount - 2)
                 {
                     triangles[i * 3] = 0;
-                    // XY 평면(Z = -10 카메라 방향)에서 앞면이 보이도록 시계 방향 감기
+                    // XZ 평면에서 위쪽(+Y)을 바라보는 와인딩 순서
                     triangles[i * 3 + 1] = i + 2;
                     triangles[i * 3 + 2] = i + 1;
                 }
@@ -142,24 +142,26 @@ namespace ArcherCraftor.Vision
 
         private ViewCastInfo ViewCast(float globalAngle)
         {
-            Vector2 dir = DirFromAngle2D(globalAngle);
-            Vector2 origin = transform.position;
-            int mask = obstacleLayer.value != 0 ? obstacleLayer.value : Physics2D.DefaultRaycastLayers;
+            Vector3 dir = DirFromAngleXZ(globalAngle);
+            Vector3 origin = transform.position;
+            int mask = obstacleLayer.value != 0 ? obstacleLayer.value : Physics.DefaultRaycastLayers;
 
-            RaycastHit2D hit = Physics2D.Raycast(origin, dir, viewRadius, mask);
-            if (hit.collider != null && (obstacleLayer.value != 0 || hit.collider.CompareTag("Obstacle")))
+            if (Physics.Raycast(origin, dir, out RaycastHit hit, viewRadius, mask, QueryTriggerInteraction.Ignore))
             {
-                return new ViewCastInfo(true, new Vector3(hit.point.x, hit.point.y, 0f), hit.distance, globalAngle);
+                if (obstacleLayer.value != 0 || hit.collider.CompareTag("Obstacle"))
+                {
+                    return new ViewCastInfo(true, hit.point, hit.distance, globalAngle);
+                }
             }
 
-            Vector2 endPoint = origin + dir * viewRadius;
-            return new ViewCastInfo(false, new Vector3(endPoint.x, endPoint.y, 0f), viewRadius, globalAngle);
+            Vector3 endPoint = origin + dir * viewRadius;
+            return new ViewCastInfo(false, endPoint, viewRadius, globalAngle);
         }
 
-        public static Vector2 DirFromAngle2D(float angleInDegrees)
+        public static Vector3 DirFromAngleXZ(float angleInDegrees)
         {
             float rad = angleInDegrees * Mathf.Deg2Rad;
-            return new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+            return new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad));
         }
 
         public struct ViewCastInfo

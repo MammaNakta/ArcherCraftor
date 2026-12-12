@@ -71,15 +71,14 @@ namespace ArcherCraftor.UI
 
             if (playerController != null)
             {
-                Vector3 playerPos = playerController.transform.position;
-                playerPos.z = 0f;
+                Vector3 origin = playerController.AimOriginWorld;
 
                 if (rangeRingLine != null)
                 {
-                    rangeRingLine.transform.position = playerPos;
+                    rangeRingLine.transform.position = origin;
                 }
 
-                UpdateAimConeGeometry(playerPos);
+                UpdateAimConeGeometry(origin);
             }
         }
 
@@ -113,7 +112,7 @@ namespace ArcherCraftor.UI
             for (int i = 0; i <= ringSegments; i++)
             {
                 float rad = Mathf.Deg2Rad * (angleStep * i);
-                rangeRingLine.SetPosition(i, new Vector3(Mathf.Cos(rad) * optimalRangeRadius, Mathf.Sin(rad) * optimalRangeRadius, 0f));
+                rangeRingLine.SetPosition(i, new Vector3(Mathf.Cos(rad) * optimalRangeRadius, 0f, Mathf.Sin(rad) * optimalRangeRadius));
             }
         }
 
@@ -147,7 +146,7 @@ namespace ArcherCraftor.UI
             if (spreadAngle <= 1.5f)
             {
                 float rad = centerAngle * Mathf.Deg2Rad;
-                Vector3 tip = origin + new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f) * aimRange;
+                Vector3 tip = origin + new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) * aimRange;
                 for (int i = 1; i < aimConeLine.positionCount; i++)
                 {
                     aimConeLine.SetPosition(i, tip);
@@ -164,7 +163,7 @@ namespace ArcherCraftor.UI
             for (int i = 0; i <= coneArcSegments; i++)
             {
                 float rad = (startDeg + stepDeg * i) * Mathf.Deg2Rad;
-                Vector3 pt = origin + new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f) * aimRange;
+                Vector3 pt = origin + new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) * aimRange;
                 aimConeLine.SetPosition(i + 1, pt);
             }
 

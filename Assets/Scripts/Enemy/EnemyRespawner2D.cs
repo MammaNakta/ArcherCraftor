@@ -76,7 +76,7 @@ namespace ArcherCraftor.Enemy
         {
             if (enemyPrefab == null) return;
 
-            Vector3 spawnPos = new Vector3(transform.position.x, transform.position.y, 0f);
+            Vector3 spawnPos = transform.position;
             GameObject spawned = Instantiate(enemyPrefab, spawnPos, Quaternion.identity);
             spawned.name = enemyPrefab.name;
             BindEnemy(spawned);
