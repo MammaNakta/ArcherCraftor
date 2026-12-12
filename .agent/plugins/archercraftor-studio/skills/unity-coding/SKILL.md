@@ -15,7 +15,7 @@ ArcherCraftor의 Unity 6 (`6000.3.22f1`, URP, C# 9.0) 런타임 코드와 자동
 코드 작성 전 아래 파일들을 확인합니다.
 1. [`AGENTS.md`](../../../../../AGENTS.md) — 어셈블리 구조 및 골든 룰
 2. [`rules/coding-standards.md`](../../rules/coding-standards.md) — 네이밍, 직렬화, 제로 GC, 네임스페이스(`ArcherCraftor.<Module>`)
-3. [`rules/combat-mechanics.md`](../../rules/combat-mechanics.md) & [`crafting-inventory.md`](../../rules/crafting-inventory.md)
+3. [`rules/combat-mechanics.md`](../../rules/combat-mechanics.md), [`crafting-inventory.md`](../../rules/crafting-inventory.md), [`isometric-camera-occlusion.md`](../../rules/isometric-camera-occlusion.md)
 4. [`docs/ARCHITECTURE.md`](../../../../../docs/ARCHITECTURE.md) — 모듈 의존 방향
 
 어셈블리 규칙:
@@ -24,7 +24,7 @@ ArcherCraftor의 Unity 6 (`6000.3.22f1`, URP, C# 9.0) 런타임 코드와 자동
 - 테스트: `ArcherCraftor.Tests.EditMode`, `ArcherCraftor.Tests.PlayMode`, `ArcherCraftor.Tests.Harness`
 
 ## Step 2: 순수 C# 도메인 분리 + EditMode 테스트 우선 작성
-1. 계산 수식(조준 각도/사거리, 제작 비용/인벤토리 차감, 대미지/관통 계산 등)은 `MonoBehaviour`에서 분리된 순수 C# 클래스/메서드로 작성합니다.
+1. 계산 수식(조준 각도/사거리, 제작 비용/인벤토리 차감, 대미지/관통 계산, 아이소메트릭 Aim Plane 교차·Aim Peek 오프셋·Occlusion 페이드 보간 등)은 `MonoBehaviour`에서 분리된 순수 C# 클래스/메서드로 작성합니다.
 2. `Assets/Tests/EditMode/`에 대응하는 NUnit 단위 테스트(`*Tests.cs`)를 작성해 경계값(`0`, `1`, 음수, 상한 초과)을 검증합니다.
 3. 씬·물리·프레임(`Time.deltaTime`) 통합 동작은 `Assets/Tests/PlayMode/`에 작성하고 `TestHarnessHelper`를 재사용합니다.
 
@@ -33,8 +33,9 @@ ArcherCraftor의 Unity 6 (`6000.3.22f1`, URP, C# 9.0) 런타임 코드와 자동
 - [ ] 모든 클래스에 `namespace ArcherCraftor.<Module>` 명시
 - [ ] `private` / `[SerializeField]` 필드는 `camelCase`(언더스코어 접두사 금지), `[Header]`, `[Tooltip]`, `[Range]` 부여
 - [ ] `Awake()`/`Start()`에서 `GetComponent<T>()` 및 물리 버퍼(`Collider[]`, `RaycastHit[]`) 1회 사전 할당
-- [ ] `Update()` / `FixedUpdate()` 내 `new`, `LINQ`, `FindObjectOfType`/`FindFirstObjectByType`/`FindGameObjectWithTag`, 문자열 `+` 절대 금지
-- [ ] `Physics.OverlapSphereNonAlloc` 등 `NonAlloc` API 사용
+- [ ] `Update()` / `FixedUpdate()` / `LateUpdate()` 내 `new`, `LINQ`, `FindObjectOfType`/`FindFirstObjectByType`/`FindGameObjectWithTag`, 문자열 `+`, 동적 `renderer.material` 접근 절대 금지
+- [ ] `Physics.OverlapSphereNonAlloc`, `Physics.RaycastNonAlloc`, `Physics.SphereCastNonAlloc` 등 `NonAlloc` API 사용 및 머티리얼 제어 시 `MaterialPropertyBlock` 사용
+- [ ] 고정 아이소메트릭 시점 유지(마우스 카메라 회전 구현 금지), Aim Peek 유지 및 가슴 높이 `Aim Plane` 정합성 준수
 - [ ] UI/외부 시스템과는 `System.Action` 이벤트(`OnHealthChanged`, `OnChargeUpdated`, `OnDied` 등)로 디커플링하고 `OnEnable`/`OnDisable`에서 구독/해제 대칭 유지
 
 ## Step 4: `.meta` 정합성 & 하네스 게이트 검증 (필수)

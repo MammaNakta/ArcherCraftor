@@ -58,8 +58,8 @@ graph TD
 | **`ArcherCraftor.Player`** | 쿼터뷰 8방향 이동, 360도 마우스 조준 회전, 활 차징 및 듀얼 발사 | `PlayerController`, `PlayerBow` | `Combat` 참조 |
 | **`ArcherCraftor.Enemy`** | 카이팅 거리 유지 이동, 탄막 에미터, 상태 머신 | `EnemyAI`, `EnemyBulletEmitter` | `Combat` 참조 |
 | **`ArcherCraftor.Crafting`** | 월드 자원 채집 루팅, 즉석 화살 조합 레시피, 퀴버 인벤토리 | `FieldCraftingManager`, `ArrowRecipe` | `Combat`, `Player` 연동 |
-| **`ArcherCraftor.Vision`** | 《Duckov》 스타일 쿼터뷰 FOV 절차적 원뿔 시야각 메시 및 그림자 마스킹 | `FieldOfView` | 독립 렌더링 |
-| **`ArcherCraftor.Core`** | Aim Peek 쿼터뷰 카메라 추적, 게임 매니저, 처치 통계 | `TopDownCameraFollow`, `GameManager` | 전역 이벤트 브리지 |
+| **`ArcherCraftor.Vision`** | 《Duckov》 스타일 쿼터뷰 FOV 절차적 원뿔 시야각 메시, 그림자 마스킹 및 가림 오브젝트 Occlusion Fade 컷아웃 제어 | `FieldOfView`, `OcclusionFadeController` | 독립 렌더링 (`NonAlloc` + `MaterialPropertyBlock`) |
+| **`ArcherCraftor.Core`** | 고정 아이소메트릭 카메라(마우스 회전 없음) + Aim Peek 추적, 게임 매니저, 처치 통계 | `TopDownCameraFollow`, `GameManager` | 전역 이벤트 브리지 |
 | **`ArcherCraftor.UI`** | 크로스헤어, 차징 인디케이터, HUD 체력바 | `AimReticleUI`, `InGameHUD` | 이벤트 구독 |
 | **`ArcherCraftor.Editor`** | 샌드박스 프로토타입 씬 자동 빌더 도구 | `ArcherCraftorSceneBuilder` | 런타임 전체 |
 

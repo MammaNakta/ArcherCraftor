@@ -22,3 +22,8 @@ globs: **/Assets/Scripts/Combat/**/*.cs, **/Assets/Scripts/Player/**/*.cs
   - $\text{Speed} = \text{Lerp}(\text{BaseSpeed} \times 0.7, \text{BaseSpeed} \times 1.5, C)$
   - $\text{Damage} = \text{Lerp}(\text{BaseDamage} \times 0.5, \text{BaseDamage} \times 2.2, C)$
   - 관통 횟수: $C \ge 0.85$ 일 때 추가 관통 횟수 $+2$
+
+## 2. 아이소메트릭 조준 평면 & 시차 방지 (Isometric Aim Plane)
+
+- 고정 아이소메트릭 시점에서는 마우스 조준 레이캐스트 평면(`Aim Plane`)과 화살 발사/비행 높이를 바닥(`Y = 0`)이 아니라 **가슴 높이(`aimPlaneHeight`, 권장 `0.8m`)**로 통일합니다.
+- 적 몸통을 겨냥했을 때 시차로 인해 뒤쪽 바닥으로 빗나가는 현상을 방지하기 위해 발사 방향 계산과 조준 부채꼴(`AimConeGuide`) 투영 기준을 동일한 `Aim Plane`에 맞춥니다. (상세 카메라/가림 처리 규격은 `isometric-camera-occlusion.md` 참조)

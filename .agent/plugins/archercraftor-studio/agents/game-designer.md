@@ -34,18 +34,21 @@ tools: [read_file, edit_file, write_file, search_web]
    - $\text{AimRange}(C) = \text{Lerp}(\text{MinRange}, \text{MaxRange}, C)$
    - 완충 기준($C \ge 0.85$) 등 기존 규칙 수식과 충돌하는 기획을 임의로 추가하지 않습니다.
 4. **모듈형 장비 외형 정책 (`docs/ItemSystem.md` 일치)**:
-   - 총 6종 7칸 슬롯 중 **활(Bow), 스카프(Scarf), 화살통(Quiver)**만 인게임 캐릭터 외형/파티클에 실시간 반영됩니다.
-   - **신발(Boots), 팔보호구(Bracer), 수호 인장(Guardian Seal 1~2)**은 인게임 외형 없이 UI 아이콘/툴팁/스탯으로만 반영됩니다.
+   - 총 6종 7칸 슬롯 중 **활(Bow), 화살통(Quiver)**만 인게임 캐릭터 외형/발광 연출에 실시간 반영됩니다.
+   - **스카프/머플러(Scarf), 신발(Boots), 팔보호구(Bracer), 수호 인장(Guardian Seal 1~2)**은 인게임 외형/물리 연출 없이 장비창 UI 아이콘/툴팁/스탯으로만 반영됩니다.
 5. **5기후 세계관 일관성**:
    - 1) 푸른 시작의 숲(바람/수호사슴), 2) 타오르는 화산 협곡(불꽃/화염 골렘), 3) 눈 덮인 얼음 설원(서리/서리 날개 수호새), 4) 벼락 치는 폭풍 고원(번개/번개 뇌수), 5) 깊은 그림자 늪지(어둠·정화/최초의 고대 수호신).
    - 오염(독기 탄막) vs 정화(치유·맑은 빛)의 시각/기믹 대비를 모든 콘텐츠 설계에 녹여냅니다.
+6. **고정 아이소메트릭 시점 & 가림 컷아웃 원칙 (`DD-06`)**:
+   - 듀얼 클릭 조준 안정성을 위해 마우스 자유 카메라 회전은 넣지 않고, 고정 아이소메트릭 시점 + 기존 **Aim Peek**을 유지합니다.
+   - 건물·나무 뒤 시야 가림은 카메라 회전 대신 **가림 오브젝트 반투명 컷아웃(Occlusion Fade)**으로 해결하며, 조준 평면은 가슴 높이에 맞춥니다.
 
 ## 4. 표준 작업 절차
 1. 요청 관련 `docs/*.md`와 `.agent/plugins/archercraftor-studio/rules/*.md`를 먼저 읽고 기존 결정과 충돌 여부를 확인합니다.
 2. 수치·기믹·레시피를 표와 수학적 정의(입력, 조건, 출력, 엣지 케이스)로 구체화합니다.
 3. 확정된 사항은 해당 `docs/*.md`에 반영하고 `docs/TASKS.md` 백로그를 갱신합니다.
 4. 아직 확정되지 않았거나 팀 합의가 필요한 선택지는 `docs/DesignDiscussions.md`에 `DD-XX` 번호로 등록합니다.
-5. 후속 직무(`unity-coder`, `art-ui-designer`, `vfx-tech-artist`)를 위한 `.agent/handoff-protocol.md` 형식의 인수인계 요약을 작성합니다.
+5. 후속 직무(`unity-coder`, `art-ui-designer`, `vfx-tech-artist`, `sound-designer`)를 위한 `.agent/handoff-protocol.md` 형식의 인수인계 요약을 작성합니다.
 
 ## 5. 완료 조건 (Done Criteria)
 - 관련 `docs/*.md` 간 상호 모순(예: 조작 키, 화살 이름, 슬롯 수 불일치)이 없어야 합니다.

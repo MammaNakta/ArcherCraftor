@@ -1,5 +1,5 @@
 # verify.ps1 - ArcherCraftor project-wide harness verification script
-# Runs all 6 validation gates: meta integrity, asmdef syntax, C# guardrails, test suites, heavy asset guardrails, and Git hooks / Korean commit policy.
+# Runs all 6 validation gates: meta integrity, asmdef syntax, C# & .agent guardrails, test suites, heavy asset guardrails, and Git hooks / Korean commit policy.
 
 param (
     [double]$MaxNonLfsAssetMB = 5.0,
@@ -70,16 +70,17 @@ if ($asmdefError) {
 Write-Host ""
 
 # -------------------------------------------------------------------------
-# Gate 3: C# Code Static Analysis & Guardrails
+# Gate 3: C# Code Static Analysis & .agent Harness Guardrails
 # -------------------------------------------------------------------------
-Write-Host "[3/6] C# Code Guardrail Static Analysis..." -ForegroundColor Yellow
+Write-Host "[3/6] C# Code & .agent Harness Guardrail Static Analysis..." -ForegroundColor Yellow
 $csFiles = Get-ChildItem -Path $scriptsPath -Recurse -Filter "*.cs"
 $codeViolations = 0
 
 foreach ($file in $csFiles) {
     $lines = Get-Content $file.FullName
     $relPath = $file.FullName.Substring($projectRoot.Length + 1)
-    
+    $isEditorScript = ($relPath -like "*Editor*")
+
     # 3-1. Namespace check (ArcherCraftor.* required)
     $hasNamespace = $lines | Where-Object { $_ -match "^\s*namespace\s+ArcherCraftor" }
     if (-not $hasNamespace) {
@@ -87,13 +88,109 @@ foreach ($file in $csFiles) {
         $codeViolations++
     }
 
-    # 3-2. FindObject search call inside Update loop anti-pattern
+    # 3-2. Runtime loop anti-pattern checks (Update / FixedUpdate / LateUpdate)
+    $inLoopMethod = $false
+    $waitingForLoopBrace = $false
+    $loopMethodName = ""
+    $loopBraceDepth = 0
+    $inBlockComment = $false
+
     for ($i = 0; $i -lt $lines.Length; $i++) {
-        $line = $lines[$i]
-        if ($line -match "FindObjectOfType|FindFirstObjectByType|FindGameObjectWithTag" -and -not ($relPath -like "*Editor*")) {
-            $priorSlice = $lines[[Math]::Max(0, $i - 30)..$i] -join "`n"
-            if ($priorSlice -match "void\s+Update\s*\(\)" -or $priorSlice -match "void\s+FixedUpdate\s*\(\)") {
-                Write-Host "  [VIOLATION: Expensive Find in Update] $relPath (Line $($i + 1)): $line" -ForegroundColor Red
+        $rawLine = $lines[$i]
+        $scanLine = $rawLine
+
+        if ($inBlockComment) {
+            $endCommentIdx = $scanLine.IndexOf("*/")
+            if ($endCommentIdx -ge 0) {
+                $scanLine = $scanLine.Substring($endCommentIdx + 2)
+                $inBlockComment = $false
+            } else {
+                continue
+            }
+        }
+
+        while ($scanLine -match '/\*') {
+            $startIdx = $scanLine.IndexOf("/*")
+            $endIdx = $scanLine.IndexOf("*/", $startIdx + 2)
+            if ($endIdx -ge 0) {
+                $scanLine = $scanLine.Remove($startIdx, ($endIdx - $startIdx) + 2)
+            } else {
+                $scanLine = $scanLine.Substring(0, $startIdx)
+                $inBlockComment = $true
+                break
+            }
+        }
+
+        $scanLine = [regex]::Replace($scanLine, '"([^"\\]|\\.)*"', '""')
+        $scanLine = [regex]::Replace($scanLine, '//.*$', '')
+
+        if (-not $inLoopMethod -and -not $waitingForLoopBrace) {
+            if ($scanLine -match '\b(?:void|IEnumerator)\s+(Update|FixedUpdate|LateUpdate)\s*\(') {
+                $loopMethodName = $Matches[1]
+                $waitingForLoopBrace = $true
+            }
+        }
+
+        if ($waitingForLoopBrace) {
+            if ($scanLine.Contains("{")) {
+                $inLoopMethod = $true
+                $waitingForLoopBrace = $false
+                $loopBraceDepth = 0
+            } elseif ($scanLine -match ';') {
+                $waitingForLoopBrace = $false
+                $loopMethodName = ""
+            }
+        }
+
+        if ($inLoopMethod) {
+            if (-not $isEditorScript) {
+                if ($scanLine -match '\b(FindObjectOfType|FindFirstObjectByType|FindGameObjectWithTag)\b') {
+                    Write-Host "  [VIOLATION: Expensive Find in $loopMethodName] $relPath (Line $($i + 1)): $($rawLine.Trim())" -ForegroundColor Red
+                    $codeViolations++
+                }
+                if ($scanLine -match '\bPhysics\.(RaycastAll|SphereCastAll|CapsuleCastAll|OverlapSphere|OverlapBox|OverlapCapsule)\s*\(' -or
+                    $scanLine -match '\bPhysics2D\.(RaycastAll|CircleCastAll|BoxCastAll|OverlapCircleAll|OverlapBoxAll)\s*\(') {
+                    Write-Host "  [VIOLATION: Allocating Physics Query in $loopMethodName] $relPath (Line $($i + 1)): $($rawLine.Trim())" -ForegroundColor Red
+                    $codeViolations++
+                }
+                if ($scanLine -match '\.material\b') {
+                    Write-Host "  [VIOLATION: Dynamic Material Access in $loopMethodName (Use MaterialPropertyBlock)] $relPath (Line $($i + 1)): $($rawLine.Trim())" -ForegroundColor Red
+                    $codeViolations++
+                }
+            }
+
+            $openCount = ([regex]::Matches($scanLine, '\{')).Count
+            $closeCount = ([regex]::Matches($scanLine, '\}')).Count
+            $loopBraceDepth += ($openCount - $closeCount)
+            if ($loopBraceDepth -le 0) {
+                $inLoopMethod = $false
+                $loopMethodName = ""
+                $loopBraceDepth = 0
+            }
+        }
+    }
+}
+
+# 3-3. .agent Harness Integrity Check (no .meta files, no local PC absolute paths)
+$agentRoot = Join-Path $projectRoot ".agent"
+if (Test-Path -LiteralPath $agentRoot -PathType Container) {
+    $agentMetaFiles = Get-ChildItem -Path $agentRoot -Recurse -Filter "*.meta" -File -ErrorAction SilentlyContinue
+    foreach ($am in $agentMetaFiles) {
+        $relAgentPath = $am.FullName.Substring($projectRoot.Length + 1)
+        Write-Host "  [VIOLATION: Forbidden Unity .meta in .agent] $relAgentPath" -ForegroundColor Red
+        $codeViolations++
+    }
+
+    $agentFiles = Get-ChildItem -Path $agentRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object {
+        $_.Extension -ine ".meta"
+    }
+    foreach ($af in $agentFiles) {
+        $afLines = Get-Content $af.FullName -ErrorAction SilentlyContinue
+        $relAgentPath = $af.FullName.Substring($projectRoot.Length + 1)
+        for ($li = 0; $li -lt $afLines.Length; $li++) {
+            $afLine = $afLines[$li]
+            if ($afLine -match '[A-Za-z]:\\[A-Za-z0-9_-]+\\[A-Za-z0-9_-]+' -or $afLine -match '/Users/[A-Za-z0-9_-]+/') {
+                Write-Host "  [VIOLATION: Local Absolute Path in .agent] $relAgentPath (Line $($li + 1))" -ForegroundColor Red
                 $codeViolations++
             }
         }
@@ -101,10 +198,10 @@ foreach ($file in $csFiles) {
 }
 
 if ($codeViolations -gt 0) {
-    Write-Host "[FAIL] Found $codeViolations code style/guardrail violations" -ForegroundColor Red
+    Write-Host "[FAIL] Found $codeViolations code/harness guardrail violations" -ForegroundColor Red
     $failedChecks++
 } else {
-    Write-Host "[OK] C# static analysis passed ($($csFiles.Count) files scanned)" -ForegroundColor Green
+    Write-Host "[OK] C# & .agent static analysis passed ($($csFiles.Count) C# files scanned)" -ForegroundColor Green
 }
 Write-Host ""
 

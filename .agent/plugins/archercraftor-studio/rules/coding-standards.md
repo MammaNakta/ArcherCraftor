@@ -40,6 +40,7 @@ globs: **/Assets/Scripts/**/*.cs, **/Assets/Tests/**/*.cs
 - `ArcherCraftor.Vision`
 - `ArcherCraftor.Core`
 - `ArcherCraftor.UI`
+- `ArcherCraftor.Audio`
 - `ArcherCraftor.Editor`
 - `ArcherCraftor.Tests.EditMode`
 - `ArcherCraftor.Tests.PlayMode`
