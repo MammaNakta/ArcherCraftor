@@ -17,6 +17,7 @@ namespace ArcherCraftor.Editor
         public Sprite mouseL;
         public Sprite mouseR;
         public Sprite mouseW;
+        public Sprite dashIcon;
         public Sprite[] elemIcons;
         public Sprite[] itemIcons;
     }
@@ -52,6 +53,7 @@ namespace ArcherCraftor.Editor
                 mouseL = CreateMouseIconSprite("Spr_UI_MouseL", 20, 24, mode: 0),
                 mouseR = CreateMouseIconSprite("Spr_UI_MouseR", 20, 24, mode: 1),
                 mouseW = CreateMouseIconSprite("Spr_UI_MouseW", 20, 24, mode: 2),
+                dashIcon = CreateDashIconSprite("Spr_UI_Dash", 48),
                 elemIcons = new[]
                 {
                     CreateElementIconSprite("Spr_UI_Elem_Impact", 24, 0),
@@ -501,6 +503,82 @@ namespace ArcherCraftor.Editor
                         {
                             tex.SetPixel(x, y, fill);
                         }
+                    }
+                }
+            }
+
+            tex.Apply();
+            return SaveAndLoadUiSprite(name, tex, Vector4.zero);
+        }
+
+        private static Sprite CreateDashIconSprite(string name, int size)
+        {
+            var tex = CreateBlankTex(size, size);
+            Color outline = new Color(0.06f, 0.14f, 0.18f, 1f);
+            Color trailMain = new Color(0.28f, 0.88f, 0.86f, 1f);
+            Color trailBright = new Color(0.72f, 0.98f, 1f, 1f);
+            Color wingMain = new Color(0.45f, 0.94f, 0.92f, 1f);
+            Color wingCore = new Color(0.94f, 0.99f, 1f, 1f);
+
+            // 1. 왼쪽 수평 바람/잔상 라인 3줄 (고속 돌진감)
+            int[] streakYs = { 13, 23, 33 };
+            int[] streakStarts = { 5, 3, 7 };
+            int[] streakEnds = { 17, 19, 18 };
+            for (int s = 0; s < streakYs.Length; s++)
+            {
+                int cy = streakYs[s];
+                for (int y = cy - 2; y <= cy + 2; y++)
+                {
+                    for (int x = streakStarts[s] - 1; x <= streakEnds[s] + 1; x++)
+                    {
+                        if (x < 0 || x >= size || y < 0 || y >= size) continue;
+                        bool inner = y >= cy - 1 && y <= cy + 1 && x >= streakStarts[s] && x <= streakEnds[s];
+                        if (inner)
+                        {
+                            tex.SetPixel(x, y, y == cy ? trailBright : trailMain);
+                        }
+                        else
+                        {
+                            tex.SetPixel(x, y, outline);
+                        }
+                    }
+                }
+            }
+
+            // 2. 오른쪽 전진 쉐브론/날개 실루엣 (>> 형태와 상단 날개 깃)
+            for (int y = 7; y < size - 7; y++)
+            {
+                for (int x = 16; x < size - 4; x++)
+                {
+                    float ny = (y - (size * 0.5f - 1f)) / (size * 0.34f); // -1..1
+                    float absY = Mathf.Abs(ny);
+
+                    // 주 전진 화살촉/쉐브론 (우측 방향)
+                    float primaryTipX = 41f - absY * 14f;
+                    float primaryTailX = 30f - absY * 14f;
+                    bool inPrimary = absY <= 0.98f && x >= primaryTailX && x <= primaryTipX;
+                    bool primaryRim = absY >= 0.86f || x <= primaryTailX + 1.4f || x >= primaryTipX - 1.4f;
+
+                    // 보조 후방 쉐브론 (잔상)
+                    float ghostTipX = 28f - absY * 11f;
+                    float ghostTailX = 21f - absY * 11f;
+                    bool inGhost = absY <= 0.78f && x >= ghostTailX && x <= ghostTipX;
+                    bool ghostRim = absY >= 0.66f || x <= ghostTailX + 1.2f || x >= ghostTipX - 1.2f;
+
+                    if (inPrimary)
+                    {
+                        if (primaryRim)
+                        {
+                            tex.SetPixel(x, y, outline);
+                        }
+                        else
+                        {
+                            tex.SetPixel(x, y, x >= primaryTipX - 5.5f ? wingCore : wingMain);
+                        }
+                    }
+                    else if (inGhost)
+                    {
+                        tex.SetPixel(x, y, ghostRim ? outline : trailMain);
                     }
                 }
             }

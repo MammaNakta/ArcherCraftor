@@ -12,6 +12,7 @@ using ArcherCraftor.Enemy;
 using ArcherCraftor.Core;
 using ArcherCraftor.Crafting;
 using ArcherCraftor.UI;
+using ArcherCraftor.Vision;
 
 namespace ArcherCraftor.Editor
 {
@@ -46,10 +47,13 @@ namespace ArcherCraftor.Editor
 
             var newScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // 1. 기본 2D 스프라이트 생성
+            // 1. 기본 2D 스프라이트 로드 또는 생성
             Sprite groundGridSprite = CreateGridFloorSprite("Spr_GroundTile", 64);
-            Sprite playerBodySprite = CreateArcherBodySprite("Spr_PlayerBody", 32);
-            Sprite bowSprite = CreateBowSprite("Spr_Bow", 32);
+            Sprite playerBodySprite = LoadExistingOrGenerateSprite("Spr_PlayerBody", () => CreateArcherBodySprite("Spr_PlayerBody", 32));
+            Sprite playerBackSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_PlayerBody_Back.png");
+            Sprite bowSprite = LoadExistingOrGenerateSprite("Spr_Bow", () => CreateBowSprite("Spr_Bow", 32));
+            Sprite bowDraw1Sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_Bow_Draw1.png");
+            Sprite bowDraw2Sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_Bow_Draw2.png");
             Sprite quiverSprite = CreateDiamondSprite("Spr_QuiverGlow", 16, Color.white);
             Sprite arrowSprite = CreateArrowSprite("Spr_Arrow", 32);
             Sprite enemySprite = CreateEnemyGolemSprite("Spr_EnemyGolem", 32);
@@ -57,7 +61,8 @@ namespace ArcherCraftor.Editor
             Sprite circleSprite = CreateCircleSprite("Spr_Circle", 32, Color.white, outline: Color.clear);
             Sprite ringSprite = CreateRingSprite("Spr_Ring", 64, thickness: 6);
 
-            // 2. 바닥 격자 & 매니저
+            // 2. 조명, 바닥 격자 & 매니저
+            CreateDirectionalLight();
             CreateGridFloor(groundGridSprite);
             GameObject gmObj = new GameObject("GameManager");
             gmObj.AddComponent<GameManager>();
@@ -69,14 +74,17 @@ namespace ArcherCraftor.Editor
             GameObject bulletPrefab = CreateEnemyBulletPrefab(bulletSprite);
             GameObject arrowPrefab = CreateArrowPrefab(arrowSprite, sparkPrefab, circleSprite);
 
-            // 4. 플레이어 (노란색 FOV 범위 미표시)
-            GameObject player = CreatePlayerObject(playerBodySprite, bowSprite, quiverSprite, arrowPrefab);
+            // 4. 플레이어 (2.5D 빌보드 + 발밑 그림자 + 가슴 높이 Aim Plane)
+            GameObject player = CreatePlayerObject(playerBodySprite, playerBackSprite, bowSprite, bowDraw1Sprite, bowDraw2Sprite, quiverSprite, circleSprite, arrowPrefab);
 
-            // 5. 2D 직교 카메라
-            CreateTopDown2DCamera(player);
+            // 5. 고정 아이소메트릭 Orthographic 카메라 + Aim Peek + Occlusion Fade
+            CreateIsometricCamera(player);
 
             // 6. 고정된 적 1체 (5초마다 1발 조준 사격)
-            CreateSingleStationaryEnemy(enemySprite, bulletPrefab);
+            CreateSingleStationaryEnemy(enemySprite, circleSprite, bulletPrefab);
+
+            // 7. 가림 반투명 컷아웃(Occlusion Fade) 검증용 환경 프랍
+            CreateOcclusionFadeProps();
 
             // 7. 최소 조준선 및 3대 인게임 HUD (체력바, 1~5 소모품 바, 컴팩트 Dual Quiver)
             HudSpriteBundle hudSprites = HudSpriteGenerator.GenerateAll();
@@ -90,11 +98,11 @@ namespace ArcherCraftor.Editor
 
             if (showDialog)
             {
-                EditorUtility.DisplayDialog("ArcherCraftor 2D Minimal Scene",
-                    "단순화된 2D 테스트 씬(PrototypeSandbox.unity) 생성이 완료되었습니다!\n\n" +
-                    "- 플레이어와 고정된 적 1체만 배치됩니다.\n" +
-                    "- 적은 이동하지 않으며 5초마다 1발씩 사격합니다.\n" +
-                    "- 항상 보이던 노란색 시야 범위는 제거되었습니다.", "확인");
+                EditorUtility.DisplayDialog("ArcherCraftor 2.5D Isometric Scene",
+                    "2.5D 고정 아이소메트릭 테스트 씬(PrototypeSandbox.unity) 생성이 완료되었습니다!\n\n" +
+                    "- 고정 아이소메트릭 Orthographic 카메라 + Aim Peek가 적용됩니다.\n" +
+                    "- 플레이어와 적은 발바닥 피벗 빌보드 + 발밑 그림자로 배치됩니다.\n" +
+                    "- 기둥/나무 뒤로 이동하면 Occlusion Fade 컷아웃이 동작합니다.", "확인");
             }
         }
 
@@ -103,12 +111,25 @@ namespace ArcherCraftor.Editor
             if (!AssetDatabase.IsValidFolder("Assets/Scenes")) AssetDatabase.CreateFolder("Assets", "Scenes");
             if (!AssetDatabase.IsValidFolder(SpritesDir)) AssetDatabase.CreateFolder("Assets", "Sprites");
             if (!AssetDatabase.IsValidFolder(PrefabsDir)) AssetDatabase.CreateFolder("Assets", "Prefabs");
+            if (!AssetDatabase.IsValidFolder("Assets/Materials")) AssetDatabase.CreateFolder("Assets", "Materials");
+        }
+
+        private static void CreateDirectionalLight()
+        {
+            GameObject lightObj = new GameObject("Sun_DirectionalLight");
+            var light = lightObj.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = new Color(1f, 0.96f, 0.90f);
+            light.intensity = 1.15f;
+            light.shadows = LightShadows.Soft;
+            lightObj.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
         }
 
         private static void CreateGridFloor(Sprite groundGridSprite)
         {
             GameObject ground = new GameObject("Ground_Grid");
             ground.transform.position = Vector3.zero;
+            ground.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             var sr = ground.AddComponent<SpriteRenderer>();
             sr.sprite = groundGridSprite;
             sr.drawMode = SpriteDrawMode.Tiled;
@@ -154,18 +175,25 @@ namespace ArcherCraftor.Editor
             int bulletLayer = LayerMask.NameToLayer("EnemyBullet");
             if (bulletLayer >= 0) bulletObj.layer = bulletLayer;
 
-            var sr = bulletObj.AddComponent<SpriteRenderer>();
+            var col = bulletObj.AddComponent<SphereCollider>();
+            col.isTrigger = true;
+            col.radius = 0.36f;
+
+            var rb = bulletObj.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.useGravity = false;
+
+            bulletObj.AddComponent<EnemyBullet>();
+
+            GameObject visualObj = new GameObject("BulletVisual");
+            visualObj.transform.SetParent(bulletObj.transform, false);
+            visualObj.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
+            visualObj.AddComponent<IsometricBillboard>();
+            var sr = visualObj.AddComponent<SpriteRenderer>();
             sr.sprite = bulletSprite;
             sr.color = new Color(1f, 0.24f, 0.24f);
             sr.sortingLayerName = "Projectiles";
             sr.sortingOrder = 5;
-            bulletObj.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
-
-            var col = bulletObj.AddComponent<CircleCollider2D>();
-            col.isTrigger = true;
-            col.radius = 0.36f;
-
-            bulletObj.AddComponent<EnemyBullet>();
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(bulletObj, $"{PrefabsDir}/EnemyBullet.prefab");
             Object.DestroyImmediate(bulletObj);
@@ -178,15 +206,13 @@ namespace ArcherCraftor.Editor
             int arrowLayer = LayerMask.NameToLayer("PlayerArrow");
             if (arrowLayer >= 0) arrowObj.layer = arrowLayer;
 
-            var sr = arrowObj.AddComponent<SpriteRenderer>();
-            sr.sprite = arrowSprite;
-            sr.color = new Color(0.75f, 0.96f, 1f);
-            sr.sortingLayerName = "Projectiles";
-            sr.sortingOrder = 8;
-
-            var col = arrowObj.AddComponent<CircleCollider2D>();
+            var col = arrowObj.AddComponent<SphereCollider>();
             col.isTrigger = true;
             col.radius = 0.42f;
+
+            var rb = arrowObj.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.useGravity = false;
 
             var arrow = arrowObj.AddComponent<ArrowProjectile>();
             SerializedObject so = new SerializedObject(arrow);
@@ -194,12 +220,29 @@ namespace ArcherCraftor.Editor
             so.FindProperty("zoneSprite").objectReferenceValue = circleSprite;
             so.ApplyModifiedProperties();
 
+            GameObject visualObj = new GameObject("ArrowVisual");
+            visualObj.transform.SetParent(arrowObj.transform, false);
+            visualObj.transform.localRotation = Quaternion.Euler(-90f, -90f, 0f);
+            var sr = visualObj.AddComponent<SpriteRenderer>();
+            sr.sprite = arrowSprite;
+            sr.color = new Color(0.75f, 0.96f, 1f);
+            sr.sortingLayerName = "Projectiles";
+            sr.sortingOrder = 8;
+
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(arrowObj, $"{PrefabsDir}/ArrowProjectile.prefab");
             Object.DestroyImmediate(arrowObj);
             return prefab;
         }
 
-        private static GameObject CreatePlayerObject(Sprite bodySprite, Sprite bowSprite, Sprite quiverSprite, GameObject arrowPrefab)
+        private static GameObject CreatePlayerObject(
+            Sprite bodySprite,
+            Sprite bodyBackSprite,
+            Sprite bowSprite,
+            Sprite bowDraw1Sprite,
+            Sprite bowDraw2Sprite,
+            Sprite quiverSprite,
+            Sprite shadowSprite,
+            GameObject arrowPrefab)
         {
             GameObject player = new GameObject("Player_Archer");
             player.tag = "Player";
@@ -207,28 +250,50 @@ namespace ArcherCraftor.Editor
             if (playerLayer >= 0) player.layer = playerLayer;
             player.transform.position = Vector3.zero;
 
-            var rb = player.AddComponent<Rigidbody2D>();
-            rb.gravityScale = 0f;
-            rb.freezeRotation = true;
+            var rb = player.AddComponent<Rigidbody>();
+            rb.useGravity = false;
+            rb.constraints = RigidbodyConstraints.FreezePositionY | RigidbodyConstraints.FreezeRotation;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
-            var col = player.AddComponent<CircleCollider2D>();
+            var col = player.AddComponent<CapsuleCollider>();
+            col.center = new Vector3(0f, 0.8f, 0f);
+            col.height = 1.6f;
             col.radius = 0.42f;
 
             player.AddComponent<Health>();
             var controller = player.AddComponent<PlayerController>();
             var bow = player.AddComponent<PlayerBow>();
 
+            GameObject shadowObj = new GameObject("ShadowDisc");
+            shadowObj.transform.SetParent(player.transform, false);
+            shadowObj.transform.localPosition = new Vector3(0f, 0.02f, 0f);
+            shadowObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shadowObj.transform.localScale = new Vector3(1.1f, 1.1f, 1f);
+            var shadowSr = shadowObj.AddComponent<SpriteRenderer>();
+            shadowSr.sprite = shadowSprite;
+            shadowSr.color = new Color(0f, 0f, 0f, 0.40f);
+            shadowSr.sortingLayerName = "GroundDecal";
+            shadowSr.sortingOrder = 1;
+
+            GameObject billboardObj = new GameObject("VisualBillboard");
+            billboardObj.transform.SetParent(player.transform, false);
+            billboardObj.transform.localPosition = Vector3.zero;
+            billboardObj.AddComponent<IsometricBillboard>();
+
+            float bodyOffsetY = bodySprite != null ? -bodySprite.bounds.min.y : 0.8f;
             GameObject bodyObj = new GameObject("BodySprite");
-            bodyObj.transform.parent = player.transform;
-            bodyObj.transform.localPosition = Vector3.zero;
+            bodyObj.transform.SetParent(billboardObj.transform, false);
+            bodyObj.transform.localPosition = new Vector3(0f, bodyOffsetY, 0f);
             var bodySr = bodyObj.AddComponent<SpriteRenderer>();
             bodySr.sprite = bodySprite;
             bodySr.sortingLayerName = "Actors";
             bodySr.sortingOrder = 10;
 
+            Vector3 frontQuiverPos = new Vector3(-0.30f, bodyOffsetY + 0.24f, 0f);
+            Vector3 backQuiverPos = new Vector3(-0.14f, bodyOffsetY + 0.14f, 0f);
             GameObject quiverObj = new GameObject("QuiverGlow");
-            quiverObj.transform.parent = player.transform;
-            quiverObj.transform.localPosition = new Vector3(-0.22f, 0.18f, 0f);
+            quiverObj.transform.SetParent(billboardObj.transform, false);
+            quiverObj.transform.localPosition = frontQuiverPos;
             quiverObj.transform.localScale = new Vector3(0.55f, 0.55f, 1f);
             var quiverSr = quiverObj.AddComponent<SpriteRenderer>();
             quiverSr.sprite = quiverSprite;
@@ -237,40 +302,36 @@ namespace ArcherCraftor.Editor
             quiverSr.sortingOrder = 9;
 
             GameObject bowPivot = new GameObject("BowPivot");
-            bowPivot.transform.parent = player.transform;
-            bowPivot.transform.localPosition = Vector3.zero;
+            bowPivot.transform.SetParent(billboardObj.transform, false);
+            bowPivot.transform.localPosition = new Vector3(0f, IsometricCameraMath.DefaultAimPlaneHeight, 0f);
 
             GameObject bowObj = new GameObject("BowSprite");
-            bowObj.transform.parent = bowPivot.transform;
-            bowObj.transform.localPosition = new Vector3(0.55f, 0f, 0f);
+            bowObj.transform.SetParent(bowPivot.transform, false);
+            bowObj.transform.localPosition = new Vector3(0.58f, -0.04f, 0f);
             var bowSr = bowObj.AddComponent<SpriteRenderer>();
             bowSr.sprite = bowSprite;
             bowSr.sortingLayerName = "Actors";
             bowSr.sortingOrder = 11;
 
             GameObject firePoint = new GameObject("FirePoint");
-            firePoint.transform.parent = bowPivot.transform;
-            firePoint.transform.localPosition = new Vector3(0.85f, 0f, 0f);
+            firePoint.transform.SetParent(player.transform, false);
+            firePoint.transform.localPosition = new Vector3(0.90f, IsometricCameraMath.DefaultAimPlaneHeight, 0f);
 
-            GameObject scarfObj = new GameObject("Scarf_Verlet");
-            scarfObj.transform.parent = player.transform;
-            scarfObj.transform.localPosition = Vector3.zero;
-            var scarfLine = scarfObj.AddComponent<LineRenderer>();
-            scarfLine.startWidth = 0.2f;
-            scarfLine.endWidth = 0.06f;
-            scarfLine.numCapVertices = 4;
-            scarfLine.material = new Material(Shader.Find("Sprites/Default"));
-            scarfLine.startColor = new Color(0.18f, 0.85f, 0.55f, 0.95f);
-            scarfLine.endColor = new Color(0.65f, 1f, 0.78f, 0.45f);
-            scarfLine.sortingLayerName = "Actors";
-            scarfLine.sortingOrder = 8;
-            scarfObj.AddComponent<ScarfVerlet2D>();
+            // 머플러(스카프)는 장비창 UI 전용 장착 아이템으로만 관리하며 인게임 플레이 화면에는 표시하지 않음
 
             SerializedObject ctrlSo = new SerializedObject(controller);
+            ctrlSo.FindProperty("firePoint").objectReferenceValue = firePoint.transform;
             ctrlSo.FindProperty("bodyRenderer").objectReferenceValue = bodySr;
             ctrlSo.FindProperty("bowPivot").objectReferenceValue = bowPivot.transform;
             ctrlSo.FindProperty("bowRenderer").objectReferenceValue = bowSr;
             ctrlSo.FindProperty("quiverGlowRenderer").objectReferenceValue = quiverSr;
+            ctrlSo.FindProperty("bodyFrontSprite").objectReferenceValue = bodySprite;
+            ctrlSo.FindProperty("bodyBackSprite").objectReferenceValue = bodyBackSprite;
+            ctrlSo.FindProperty("bowIdleSprite").objectReferenceValue = bowSprite;
+            ctrlSo.FindProperty("bowMidDrawSprite").objectReferenceValue = bowDraw1Sprite;
+            ctrlSo.FindProperty("bowFullDrawSprite").objectReferenceValue = bowDraw2Sprite;
+            ctrlSo.FindProperty("quiverFrontLocalPos").vector3Value = frontQuiverPos;
+            ctrlSo.FindProperty("quiverBackLocalPos").vector3Value = backQuiverPos;
             ctrlSo.ApplyModifiedProperties();
 
             SerializedObject bowSo = new SerializedObject(bow);
@@ -281,50 +342,90 @@ namespace ArcherCraftor.Editor
             return player;
         }
 
-        private static void CreateTopDown2DCamera(GameObject player)
+        private static void CreateIsometricCamera(GameObject player)
         {
             GameObject camObj = new GameObject("Main Camera");
             camObj.tag = "MainCamera";
             var cam = camObj.AddComponent<Camera>();
             cam.orthographic = true;
             cam.orthographicSize = 8.5f;
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 120f;
             cam.backgroundColor = new Color(0.12f, 0.14f, 0.16f);
             cam.clearFlags = CameraClearFlags.SolidColor;
 
             camObj.AddComponent<UniversalAdditionalCameraData>();
             camObj.AddComponent<AudioListener>();
-            camObj.AddComponent<TopDownCameraFollow>();
-            camObj.transform.position = new Vector3(player.transform.position.x, player.transform.position.y, -10f);
+            var follow = camObj.AddComponent<TopDownCameraFollow>();
+            var occlusion = camObj.AddComponent<OcclusionFadeController>();
+
+            SerializedObject followSo = new SerializedObject(follow);
+            followSo.FindProperty("target").objectReferenceValue = player.transform;
+            followSo.ApplyModifiedProperties();
+
+            SerializedObject occSo = new SerializedObject(occlusion);
+            occSo.FindProperty("target").objectReferenceValue = player.transform;
+            occSo.FindProperty("occluderLayerMask").intValue = LayerMask.GetMask("Obstacle");
+            occSo.ApplyModifiedProperties();
+
+            camObj.transform.rotation = IsometricCameraMath.GetFixedIsometricRotation();
+            camObj.transform.position = player.transform.position + IsometricCameraMath.GetCameraOffset();
         }
 
-        private static void CreateSingleStationaryEnemy(Sprite enemySprite, GameObject bulletPrefab)
+        private static void CreateSingleStationaryEnemy(Sprite enemySprite, Sprite shadowSprite, GameObject bulletPrefab)
         {
-            Vector3 spawnPos = new Vector3(6f, 0f, 0f);
+            Vector3 spawnPos = new Vector3(5f, 0f, -2f);
 
             GameObject enemyTemplate = new GameObject("Enemy_Golem");
             enemyTemplate.tag = "Enemy";
             int enemyLayer = LayerMask.NameToLayer("Enemy");
             if (enemyLayer >= 0) enemyTemplate.layer = enemyLayer;
 
-            var sr = enemyTemplate.AddComponent<SpriteRenderer>();
-            sr.sprite = enemySprite;
-            sr.sortingLayerName = "Actors";
-            sr.sortingOrder = 9;
+            var rb = enemyTemplate.AddComponent<Rigidbody>();
+            rb.useGravity = false;
+            rb.constraints = RigidbodyConstraints.FreezeAll;
 
-            var rb = enemyTemplate.AddComponent<Rigidbody2D>();
-            rb.gravityScale = 0f;
-            rb.freezeRotation = true;
-            rb.constraints = RigidbodyConstraints2D.FreezeAll;
-
-            var col = enemyTemplate.AddComponent<CircleCollider2D>();
+            var col = enemyTemplate.AddComponent<CapsuleCollider>();
+            col.center = new Vector3(0f, 0.8f, 0f);
+            col.height = 1.6f;
             col.radius = 0.55f;
 
             enemyTemplate.AddComponent<Health>();
             var emitter = enemyTemplate.AddComponent<EnemyBulletEmitter>();
             var ai = enemyTemplate.AddComponent<EnemyAI>();
 
+            GameObject shadowObj = new GameObject("ShadowDisc");
+            shadowObj.transform.SetParent(enemyTemplate.transform, false);
+            shadowObj.transform.localPosition = new Vector3(0f, 0.02f, 0f);
+            shadowObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shadowObj.transform.localScale = new Vector3(1.25f, 1.25f, 1f);
+            var shadowSr = shadowObj.AddComponent<SpriteRenderer>();
+            shadowSr.sprite = shadowSprite;
+            shadowSr.color = new Color(0f, 0f, 0f, 0.42f);
+            shadowSr.sortingLayerName = "GroundDecal";
+            shadowSr.sortingOrder = 1;
+
+            GameObject billboardObj = new GameObject("VisualBillboard");
+            billboardObj.transform.SetParent(enemyTemplate.transform, false);
+            billboardObj.transform.localPosition = Vector3.zero;
+            billboardObj.AddComponent<IsometricBillboard>();
+
+            float enemyOffsetY = enemySprite != null ? -enemySprite.bounds.min.y : 0.6f;
+            GameObject bodyObj = new GameObject("BodySprite");
+            bodyObj.transform.SetParent(billboardObj.transform, false);
+            bodyObj.transform.localPosition = new Vector3(0f, enemyOffsetY, 0f);
+            var sr = bodyObj.AddComponent<SpriteRenderer>();
+            sr.sprite = enemySprite;
+            sr.sortingLayerName = "Actors";
+            sr.sortingOrder = 9;
+
+            GameObject firePoint = new GameObject("FirePoint");
+            firePoint.transform.SetParent(enemyTemplate.transform, false);
+            firePoint.transform.localPosition = new Vector3(0f, IsometricCameraMath.DefaultAimPlaneHeight, 0f);
+
             SerializedObject emitterSo = new SerializedObject(emitter);
             emitterSo.FindProperty("bulletPrefab").objectReferenceValue = bulletPrefab;
+            emitterSo.FindProperty("firePoint").objectReferenceValue = firePoint.transform;
             emitterSo.ApplyModifiedProperties();
 
             SerializedObject aiSo = new SerializedObject(ai);
@@ -349,6 +450,88 @@ namespace ArcherCraftor.Editor
             respSo.FindProperty("currentEnemy").objectReferenceValue = initialEnemy;
             respSo.FindProperty("respawnDelay").floatValue = 3.0f;
             respSo.ApplyModifiedProperties();
+        }
+
+        private static void CreateOcclusionFadeProps()
+        {
+            Shader occlusionShader = Shader.Find("ArcherCraftor/URP/OcclusionFadeCutout");
+            if (occlusionShader == null)
+            {
+                occlusionShader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+
+            Material stoneMat = LoadOrCreateOcclusionMaterial("Assets/Materials/Mat_OccluderStone.mat", occlusionShader, new Color(0.48f, 0.50f, 0.54f, 1f));
+            Material barkMat = LoadOrCreateOcclusionMaterial("Assets/Materials/Mat_OccluderBark.mat", occlusionShader, new Color(0.36f, 0.24f, 0.16f, 1f));
+            Material leafMat = LoadOrCreateOcclusionMaterial("Assets/Materials/Mat_OccluderLeaf.mat", occlusionShader, new Color(0.18f, 0.46f, 0.24f, 1f));
+
+            int obstacleLayer = LayerMask.NameToLayer("Obstacle");
+
+            // 1. 고대 석조 기둥 (좌측 전경: 초기 시선은 가리지 않고 뒤로 이동 시 Occlusion Fade 컷아웃 확인 가능)
+            GameObject pillar = new GameObject("Occluder_RuinPillar");
+            pillar.tag = "Obstacle";
+            if (obstacleLayer >= 0) pillar.layer = obstacleLayer;
+            pillar.transform.position = new Vector3(-4.5f, 0f, -0.5f);
+            var pillarCol = pillar.AddComponent<BoxCollider>();
+            pillarCol.center = new Vector3(0f, 2.0f, 0f);
+            pillarCol.size = new Vector3(1.8f, 4.0f, 1.8f);
+            pillar.AddComponent<OcclusionFadeTarget>();
+
+            CreatePrimitiveVisual(pillar.transform, "PillarShaft", PrimitiveType.Cube,
+                new Vector3(0f, 2.0f, 0f), new Vector3(1.5f, 4.0f, 1.5f), stoneMat);
+            CreatePrimitiveVisual(pillar.transform, "PillarCap", PrimitiveType.Cube,
+                new Vector3(0f, 4.15f, 0f), new Vector3(2.1f, 0.35f, 2.1f), stoneMat);
+
+            // 2. 숲속 나무 (상단 배경: 플레이어/적 시선과 분리되며 나무 뒤 이동 시 Occlusion Fade 컷아웃)
+            GameObject tree = new GameObject("Occluder_ForestTree");
+            tree.tag = "Obstacle";
+            if (obstacleLayer >= 0) tree.layer = obstacleLayer;
+            tree.transform.position = new Vector3(0.5f, 0f, 4.5f);
+            var treeCol = tree.AddComponent<BoxCollider>();
+            treeCol.center = new Vector3(0f, 2.1f, 0f);
+            treeCol.size = new Vector3(2.4f, 4.2f, 2.4f);
+            tree.AddComponent<OcclusionFadeTarget>();
+
+            CreatePrimitiveVisual(tree.transform, "TreeTrunk", PrimitiveType.Cylinder,
+                new Vector3(0f, 1.1f, 0f), new Vector3(0.65f, 1.1f, 0.65f), barkMat);
+            CreatePrimitiveVisual(tree.transform, "TreeCanopy", PrimitiveType.Sphere,
+                new Vector3(0f, 2.9f, 0f), new Vector3(2.8f, 2.4f, 2.8f), leafMat);
+        }
+
+        private static Material LoadOrCreateOcclusionMaterial(string assetPath, Shader shader, Color baseColor)
+        {
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (mat == null)
+            {
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, assetPath);
+            }
+            else if (shader != null && mat.shader != shader)
+            {
+                mat.shader = shader;
+            }
+
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_OcclusionFade")) mat.SetFloat("_OcclusionFade", 1.0f);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static void CreatePrimitiveVisual(Transform parent, string name, PrimitiveType type, Vector3 localPos, Vector3 localScale, Material sharedMat)
+        {
+            GameObject prim = GameObject.CreatePrimitive(type);
+            prim.name = name;
+            prim.transform.SetParent(parent, false);
+            prim.transform.localPosition = localPos;
+            prim.transform.localScale = localScale;
+
+            if (prim.TryGetComponent<Collider>(out var col))
+            {
+                Object.DestroyImmediate(col);
+            }
+            if (prim.TryGetComponent<Renderer>(out var r) && sharedMat != null)
+            {
+                r.sharedMaterial = sharedMat;
+            }
         }
 
         private static void CreateMinimalUI(GameObject player, Sprite circleSprite, Sprite ringSprite, HudSpriteBundle hudSprites)
@@ -399,6 +582,7 @@ namespace ArcherCraftor.Editor
             var aimConeLine = aimConeObj.AddComponent<LineRenderer>();
             aimConeLine.startWidth = 0.05f;
             aimConeLine.endWidth = 0.05f;
+            aimConeLine.alignment = LineAlignment.View;
             aimConeLine.material = new Material(Shader.Find("Sprites/Default"));
             aimConeLine.sortingLayerName = "GroundDecal";
             aimConeLine.sortingOrder = 3;
@@ -647,6 +831,87 @@ namespace ArcherCraftor.Editor
                 railIcons[i] = eIcon.GetComponent<Image>();
             }
 
+            // -----------------------------------------------------------------
+            // 4. 우하단 대시 충전 위젯 (Dual Quiver 바로 좌측, 기본 2회 + 확장형 핍)
+            // -----------------------------------------------------------------
+            GameObject dashRoot = CreateUiRect("DashStatusRoot", canvasObj.transform,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-308f, 22f), new Vector2(108f, 158f));
+
+            GameObject dashFrame = CreateSlicedImage("DashFrame", dashRoot.transform, hudSprites.woodFrame, Color.white,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+            CreateOutlinedText("DashKeyText", dashFrame.transform, uiFont, "SPACE", 12, TextAnchor.MiddleCenter,
+                new Color(1f, 0.86f, 0.45f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -10f), new Vector2(92f, 18f));
+
+            GameObject dashWell = CreateSlicedImage("DashSlotWell", dashFrame.transform, hudSprites.slotWell, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -30f), new Vector2(76f, 76f));
+            GameObject dashBorder = CreateSlicedImage("DashBorder", dashWell.transform, hudSprites.borderGlow,
+                new Color(0.26f, 0.90f, 0.86f, 0.90f), Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            GameObject dashAura = CreateUiImage("DashAura", dashWell.transform, hudSprites.glowDisc,
+                new Color(0.26f, 0.90f, 0.86f, 0.34f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(64f, 64f));
+            GameObject dashIconObj = CreateUiImage("DashIcon", dashWell.transform, hudSprites.dashIcon, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(56f, 56f));
+            GameObject dashCooldownObj = CreateUiImage("DashCooldownOverlay", dashWell.transform, hudSprites.bevelFill,
+                new Color(0.04f, 0.08f, 0.12f, 0.68f),
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            RectTransform dashCooldownRt = dashCooldownObj.GetComponent<RectTransform>();
+            dashCooldownRt.offsetMin = new Vector2(2f, 2f);
+            dashCooldownRt.offsetMax = new Vector2(-2f, -2f);
+            Image dashCooldownImg = dashCooldownObj.GetComponent<Image>();
+            dashCooldownImg.type = Image.Type.Filled;
+            dashCooldownImg.fillMethod = Image.FillMethod.Vertical;
+            dashCooldownImg.fillOrigin = (int)Image.OriginVertical.Bottom;
+            dashCooldownImg.fillAmount = 0f;
+
+            GameObject dashPipsRoot = CreateUiRect("DashChargePips", dashFrame.transform,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -112f), new Vector2(84f, 12f));
+            var pipLayout = dashPipsRoot.AddComponent<HorizontalLayoutGroup>();
+            pipLayout.spacing = 3f;
+            pipLayout.childAlignment = TextAnchor.MiddleCenter;
+            pipLayout.childControlWidth = true;
+            pipLayout.childControlHeight = true;
+            pipLayout.childForceExpandWidth = true;
+            pipLayout.childForceExpandHeight = true;
+
+            GameObject[] dashPipContainers = new GameObject[DashChargeCore.MaxAllowedCharges];
+            Image[] dashPipFills = new Image[DashChargeCore.MaxAllowedCharges];
+            for (int i = 0; i < DashChargeCore.MaxAllowedCharges; i++)
+            {
+                GameObject pipObj = CreateUiImage($"DashChargePip_{i}", dashPipsRoot.transform, hudSprites.bevelFill,
+                    new Color(0.08f, 0.11f, 0.14f, 0.95f),
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+                GameObject pipFillObj = CreateUiImage("Fill", pipObj.transform, hudSprites.bevelFill,
+                    new Color(0.26f, 0.92f, 0.86f, 1f),
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                RectTransform pipFillRt = pipFillObj.GetComponent<RectTransform>();
+                pipFillRt.offsetMin = new Vector2(1f, 1f);
+                pipFillRt.offsetMax = new Vector2(-1f, -1f);
+                Image pipFillImg = pipFillObj.GetComponent<Image>();
+                pipFillImg.type = Image.Type.Filled;
+                pipFillImg.fillMethod = Image.FillMethod.Horizontal;
+                pipFillImg.fillOrigin = (int)Image.OriginHorizontal.Left;
+                pipFillImg.fillAmount = 1f;
+
+                pipObj.SetActive(i < DashChargeCore.DefaultBaseMaxCharges);
+                dashPipContainers[i] = pipObj;
+                dashPipFills[i] = pipFillImg;
+            }
+
+            Text dashCountTxt = CreateOutlinedText("DashCountText", dashFrame.transform, uiFont,
+                $"대시 {DashChargeCore.DefaultBaseMaxCharges}/{DashChargeCore.DefaultBaseMaxCharges}",
+                13, TextAnchor.MiddleCenter, new Color(1f, 0.94f, 0.80f, 1f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 10f), new Vector2(96f, 20f));
+
             // InGameHUD 연결
             var hud = canvasObj.AddComponent<InGameHUD>();
             SerializedObject hudSo = new SerializedObject(hud);
@@ -675,6 +940,17 @@ namespace ArcherCraftor.Editor
             SetArrayProperty(hudSo, "wheelRailButtons", railBtns);
             SetArrayProperty(hudSo, "wheelRailHighlights", railHighs);
             SetArrayProperty(hudSo, "wheelRailIcons", railIcons);
+
+            hudSo.FindProperty("playerController").objectReferenceValue = player.GetComponent<PlayerController>();
+            hudSo.FindProperty("dashCardRect").objectReferenceValue = dashRoot.GetComponent<RectTransform>();
+            hudSo.FindProperty("dashIconImage").objectReferenceValue = dashIconObj.GetComponent<Image>();
+            hudSo.FindProperty("dashAuraImage").objectReferenceValue = dashAura.GetComponent<Image>();
+            hudSo.FindProperty("dashBorderImage").objectReferenceValue = dashBorder.GetComponent<Image>();
+            hudSo.FindProperty("dashCooldownOverlay").objectReferenceValue = dashCooldownImg;
+            hudSo.FindProperty("dashCountText").objectReferenceValue = dashCountTxt;
+            SetArrayProperty(hudSo, "dashPipContainers", dashPipContainers);
+            SetArrayProperty(hudSo, "dashPipFills", dashPipFills);
+
             hudSo.ApplyModifiedProperties();
         }
 
@@ -755,6 +1031,12 @@ namespace ArcherCraftor.Editor
         }
 
         #region Procedural 2D Sprite Generators
+
+        private static Sprite LoadExistingOrGenerateSprite(string name, System.Func<Sprite> fallback)
+        {
+            Sprite existing = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/{name}.png");
+            return existing != null ? existing : fallback();
+        }
 
         private static Sprite SaveAndLoadSprite(string name, Texture2D tex, float pixelsPerUnit = 32f)
         {

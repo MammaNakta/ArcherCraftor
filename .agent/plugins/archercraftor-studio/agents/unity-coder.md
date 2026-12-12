@@ -27,13 +27,16 @@ tools: [read_file, edit_file, write_file, run_command, manage_task]
    - 클래스/메서드/프로퍼티/이벤트는 `PascalCase`, 인터페이스 `I` 접두사, private/`[SerializeField]` 필드는 `camelCase`(언더스코어 접두사 금지).
    - 인스펙터 수치 필드에는 `[Header]`, `[Tooltip]`, `[Range]`를 명시합니다.
 2. **제로 GC & Update 성능 규칙**:
-   - `Update()` / `FixedUpdate()` 내부에서 `new`(컬렉션/오브젝트 할당), `LINQ`, `FindObjectOfType` / `FindFirstObjectByType` / `FindGameObjectWithTag`, 문자열 `+` 접합을 절대 사용하지 않습니다.
-   - 물리 충돌 탐색은 사전 할당 버퍼 기반 `Physics.OverlapSphereNonAlloc` 또는 2D NonAlloc 계열을 사용합니다.
+   - `Update()` / `FixedUpdate()` / `LateUpdate()` 내부에서 `new`(컬렉션/오브젝트 할당), `LINQ`, `FindObjectOfType` / `FindFirstObjectByType` / `FindGameObjectWithTag`, 문자열 `+` 접합, 동적 `renderer.material` 접근을 절대 사용하지 않습니다.
+   - 물리 충돌 및 시선(Occlusion) 탐색은 사전 할당 버퍼 기반 `Physics.OverlapSphereNonAlloc`, `Physics.RaycastNonAlloc`, `Physics.SphereCastNonAlloc` 또는 2D NonAlloc 계열만 사용합니다.
+   - 런타임 머티리얼 프로퍼티 제어(예: 가림 오브젝트 페이드)는 `MaterialPropertyBlock`을 사용합니다.
    - `GetComponent<T>()`는 반드시 `Awake()`/`Start()`에서 1회 캐싱합니다.
 3. **도메인 분리 & 이벤트 디커플링**:
-   - 조준 각도/사거리/제작 비용/스펙 계산 같은 순수 수학·도메인 로직은 엔진 의존성 없는 순수 C# 클래스/정적 메서드로 분리하여 `EditMode` 테스트로 즉시 검증 가능하게 만듭니다.
+   - 조준 각도/사거리/제작 비용/스펙 계산, 아이소메트릭 Aim Plane 교차·Aim Peek 오프셋·Occlusion 페이드 보간 같은 순수 수학·도메인 로직은 엔진 의존성 없는 순수 C# 클래스/정적 메서드로 분리하여 `EditMode` 테스트로 즉시 검증 가능하게 만듭니다.
    - UI와 Combat/Player 간 직접 참조 대신 `System.Action` 이벤트(`OnHealthChanged`, `OnChargeUpdated`, `OnDied` 등 과거분사/수동형)로 결합도를 낮춥니다.
-4. **Unity `.meta` 무결성**:
+4. **고정 아이소메트릭 시점 & 가림 컷아웃 준수 (`rules/isometric-camera-occlusion.md`)**:
+   - 마우스 자유 카메라 회전 기능을 구현하지 않으며, 고정 아이소메트릭 시점 + 기존 Aim Peek + 가슴 높이 Aim Plane(`0.8m` 권장) + Occlusion Fade 규칙을 준수합니다.
+5. **Unity `.meta` 무결성**:
    - `Assets/` 아래 C# 파일이나 폴더를 생성/이동/삭제할 때 반드시 대응하는 `.meta` 파일을 함께 생성/이동/삭제합니다.
 
 ## 4. 표준 작업 절차

@@ -1,7 +1,7 @@
 ---
 name: art-ui-design
 description: >-
-  Guides 2D split-parts character/bow/quiver/scarf art specifications, diegetic
+  Guides 2D split-parts character/bow/quiver art specifications, diegetic
   reticle and HUD/equipment UI layouts, 5-climate palettes, and hybrid Git LFS vs
   Google Drive asset management for ArcherCraftor. Use this skill when designing
   or importing sprites, UI icons/layouts, Steam capsule briefs, or syncing heavy art assets.
@@ -17,14 +17,15 @@ ArcherCraftor의 『엔터 더 건전』 스타일 2D 분리 파츠 아트, 다�
 3. [`docs/Story.md`](../../../../../docs/Story.md) — 5가지 기후(숲/화산/설원/폭풍/늪지) 비주얼 테마
 
 외형 반영 정책 체크:
-- **인게임 캐릭터 파츠 반영**: 활(Bow), 스카프(Scarf), 화살통(Quiver)
-- **장비창 UI 아이콘·툴팁 전용**: 신발(Boots), 팔보호구(Bracer), 수호 인장(Guardian Seal)
+- **인게임 캐릭터 파츠 반영**: 활(Bow), 화살통(Quiver)
+- **장비창 UI 아이콘·툴팁 전용**: 스카프/머플러(Scarf), 신발(Boots), 팔보호구(Bracer), 수호 인장(Guardian Seal)
 
 ## Step 2: 2D 스프라이트 & UI 규격 정의
 새 파츠/UI를 설계·제작할 때 아래 규격을 명시합니다.
-1. **캐릭터/장비 파츠**:
+1. **캐릭터/장비 파츠 및 아이소메트릭 프랍**:
    - 몸체 시트(4~8방향 이동·대시) vs 활&손 파츠(360° 독립 회전용 별도 앵커/피벗) 분리.
-   - 기준 PPU(Pixels Per Unit), 셀 크기(예: 32x32 / 64x64), 피벗 좌표, 동적 `SortingOrder` 규칙(전방 조준 시 활이 몸체 앞, 후방 조준 시 뒤).
+   - 기준 PPU(Pixels Per Unit), 셀 크기(예: 32x32 / 64x64), **발바닥 중앙(Bottom-Center) 피벗** 및 발밑 그림자(Blob Shadow) 규격, 동적 `SortingOrder` 규칙(전방 조준 시 활이 몸체 앞, 후방 조준 시 뒤).
+   - 고정 아이소메트릭 시점 기준 배경·건물·나무의 앞면 실루엣과 가림 컷아웃(`Occlusion Fade`) 대상 상부 `Occluder` 파츠 분리 규격 명시.
 2. **조준선(Reticle) & HUD**:
    - $120^\circ \rightarrow 0^\circ$ 부채꼴 수축, 사거리 링, 선택된 특수 화살 미니 아이콘 & 잔탄 수 표시가 탄막 배경 위에서도 가독성을 유지하는 대비 확보.
    - 5종 특수 화살 색상 코드(`충격`, `화염`, `서리`, `번개`, `독성`)를 화살통 발광과 조준선 UI에 동일하게 매핑.

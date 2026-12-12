@@ -1,12 +1,13 @@
 {
   "name": "archercraftor-studio",
-  "displayName": "ArcherCraftor 6-Role Studio Harness",
-  "version": "1.0.0",
-  "description": "ArcherCraftor 팀 공유용 6개 전문 역할 에이전트(기획/설계, 코딩, 디자인, 이펙트, 배포, 마케팅) 및 워크플로우 스킬 하네스입니다.",
+  "displayName": "ArcherCraftor 7-Role Studio Harness",
+  "version": "1.2.0",
+  "description": "ArcherCraftor 팀 공유용 7개 전문 역할 에이전트(기획/설계, 코딩, 디자인, 이펙트, 사운드, 배포, 마케팅) 및 워크플로우 스킬 하네스입니다.",
   "author": "ArcherCraftor Team",
   "repository": "https://github.com/MammaNakta/ArcherCraftor",
   "suggestedPrompts": [
-    "신규 특수 화살 기믹을 기획/설계하고 코딩·이펙트 인수인계 스펙을 작성해줘",
+    "신규 특수 화살 기믹을 기획/설계하고 코딩·이펙트·사운드 인수인계 스펙을 작성해줘",
+    "활 차징·5종 특수 화살·현장 즉석 제작 SFX 큐 시트와 AudioMixer 풀링 구조를 설계해줘",
     "현재 브랜치의 Unity 코드와 에셋 상태를 점검하고 Steam 릴리스 체크리스트를 검증해줘",
     "ArcherCraftor의 핵심 궁술·즉석 제작 USP를 살린 Steam 스토어 소개 문구와 트레일러 구성을 작성해줘"
   ]

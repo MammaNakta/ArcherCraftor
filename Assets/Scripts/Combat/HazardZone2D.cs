@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ArcherCraftor.Combat
 {
     /// <summary>
-    /// 화염 장판(Blast) 및 독성 안개(Toxic)를 처리하는 2D 지속 광역(DoT) 존
+    /// 화염 장판(Blast) 및 독성 안개(Toxic)를 처리하는 3D XZ 지속 광역(DoT) 존
     /// </summary>
     public class HazardZone2D : MonoBehaviour
     {
@@ -23,8 +23,7 @@ namespace ArcherCraftor.Combat
         private float lifeTimer;
         private float tickTimer;
 
-        private readonly Collider2D[] overlapBuffer = new Collider2D[24];
-        private ContactFilter2D noFilter;
+        private readonly Collider[] overlapBuffer = new Collider[24];
 
         public void Initialize(ZoneKind kind, float zoneRadius, float zoneDuration, float tickDamage, SpriteRenderer visualRenderer = null)
         {
@@ -32,8 +31,6 @@ namespace ArcherCraftor.Combat
             radius = zoneRadius;
             duration = zoneDuration;
             damagePerTick = tickDamage;
-
-            noFilter = ContactFilter2D.noFilter;
 
             transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
 
@@ -64,10 +61,10 @@ namespace ArcherCraftor.Combat
 
         private void ApplyZoneTick()
         {
-            int count = Physics2D.OverlapCircle((Vector2)transform.position, radius, noFilter, overlapBuffer);
+            int count = Physics.OverlapSphereNonAlloc(transform.position, radius, overlapBuffer);
             for (int i = 0; i < count; i++)
             {
-                Collider2D col = overlapBuffer[i];
+                Collider col = overlapBuffer[i];
                 if (col == null || !col.CompareTag("Enemy")) continue;
 
                 if (col.TryGetComponent<Health>(out var health))

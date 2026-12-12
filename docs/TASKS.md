@@ -11,7 +11,9 @@
   - [x] `.agent/plugins/archercraftor-studio/rules/coding-standards.md` C# 코딩 규칙 정의
   - [x] `.agent/plugins/archercraftor-studio/rules/combat-mechanics.md` 전투 수식 및 차징 조준 명세 정의
   - [x] `.agent/plugins/archercraftor-studio/rules/crafting-inventory.md` 현장 즉석 조합 명세 정의
-  - [x] `.agent/plugins/archercraftor-studio/` 6개 직무 에이전트·스킬·규칙 통합 하네스 구축 (기획/설계, 코딩, 디자인, 이펙트, 배포, 마케팅)
+  - [x] `.agent/plugins/archercraftor-studio/rules/audio-standards.md` 오디오·SFX·BGM·AudioMixer 규칙 정의
+  - [x] `.agent/plugins/archercraftor-studio/rules/isometric-camera-occlusion.md` 고정 아이소메트릭 시점·Aim Peek·가슴 높이 Aim Plane·Occlusion Fade 규칙 정의
+  - [x] `.agent/plugins/archercraftor-studio/` 7개 직무 에이전트·스킬·규칙 통합 하네스 구축 (기획/설계, 코딩, 디자인, 이펙트, 사운드, 배포, 마케팅)
 - [x] **어셈블리 정의 및 구조화 (Assembly Definitions)**
   - [x] `Assets/Scripts/ArcherCraftor.Runtime.asmdef` 생성
   - [x] `Assets/Scripts/Editor/ArcherCraftor.Editor.asmdef` 생성
@@ -22,11 +24,12 @@
   - [x] `Assets/Tests/EditMode/HealthTests.cs` (체력/대미지/힐/사망 단위 테스트)
   - [x] `Assets/Tests/EditMode/AimChargeMathTests.cs` (조준각/사거리/스펙 공식 테스트)
   - [x] `Assets/Tests/EditMode/FieldCraftingMathTests.cs` (현장 즉석 제작/인벤토리 테스트)
+  - [x] `Assets/Tests/EditMode/IsometricCameraMathTests.cs` (아이소메트릭 회전·가슴 높이 Aim Plane·Aim Peek·WASD 투영·Occlusion Fade 단위 테스트)
   - [x] `Assets/Tests/PlayMode/ArcherCraftor.Tests.PlayMode.asmdef` 생성
   - [x] `Assets/Tests/PlayMode/ArrowFlightPlayModeTests.cs` (투사체 이동 통합 테스트)
 - [x] **자동화 검증 스크립트 (Automation Scripts)**
   - [x] `scripts/harness/check-meta.ps1` (.meta 파일 무결성 및 자동 복구 도구)
-  - [x] `scripts/harness/verify.ps1` (프로젝트 전역 5단계 하네스 게이트 검증기: `.meta`, `.asmdef`, C# 가드레일, 테스트 환경, 하이브리드 Git LFS 및 대용량 에셋 차단)
+  - [x] `scripts/harness/verify.ps1` (프로젝트 전역 6단계 하네스 게이트 검증기: `.meta`, `.asmdef`, C# 가드레일[`Update`/`FixedUpdate`/`LateUpdate` 내 `Find*`·할당 물리 쿼리·`.material` 차단 및 `.agent/` 무결성], 테스트 환경, 하이브리드 Git LFS 및 대용량 에셋 차단, Git 훅/한국어 커밋 메시지)
   - [x] `scripts/harness/run-tests.ps1` (배치모드 UTF 테스트 실행기)
   - [x] `scripts/sync-assets.ps1` (대용량 원본·3D·영상·패키지 + `.meta` 쌍 경로 보존형 추출/복원 및 구글 드라이브 동기화 도구)
 - [x] **문서화 하네스 (Documentation Harness)**
@@ -53,4 +56,24 @@
   - [ ] 1지역 '푸른 시작의 숲' 테마 샌드박스 확장
   - [ ] 중간 보스 (오염된 선임 근위병) 속사 대결 패턴
   - [ ] 1지역 수호신 (폭주한 숲의 수호사슴) 정화 연출
+- [x] **5. 고정 아이소메트릭 카메라 & Occlusion Fade 시스템 구현 (`DD-06`)**
+  - [x] 고정 아이소메트릭 `Orthographic` 카메라 + Aim Peek 오프셋 유지 (마우스 자유 회전 없음)
+  - [x] 가슴 높이(`0.8m` 권장) `Aim Plane` 조준 레이캐스트 통일 및 2D 빌보드 발바닥 피벗·발밑 그림자 적용
+  - [x] `OcclusionFadeController` 구현 (`Physics.SphereCastNonAlloc` + `MaterialPropertyBlock`) 및 URP 컷아웃 셰이더(`URP_OcclusionFadeCutout.shader`) 연동
+  - [x] 관련 EditMode/PlayMode 테스트 작성 (`IsometricCameraMathTests`, `ArrowFlightPlayModeTests` 내 Occlusion Fade 통합 테스트)
+
+---
+
+## 🎨 다음에 고려할 일 (Next Considerations)
+
+> **전 아트 리소스 2D 통일 원칙**: 현재 고정 아이소메트릭 프로토타입에서 캐릭터와 적은 2D 스프라이트로 적용되었으나, 배경 오브젝트(`Occluder_RuinPillar`, `Occluder_ForestTree`)는 초기 검증용 3D 프리미티브 메시로 배치되어 있습니다. 앞으로 **캐릭터·적뿐만 아니라 배경·건물·나무·기둥·지형 프랍 등 모든 아트 리소스는 2D 스프라이트로 제작**하며, 3D 요소는 공간 좌표(XZ)·물리 콜라이더·시선 가림 판정 볼륨 용도로만 사용합니다.
+
+- [ ] **배경/환경 프랍 3D 메시 → 2D 스프라이트 교체**
+  - 임시 3D 기둥·나무 메시(`Cube`/`Cylinder`/`Sphere`)를 고정 아이소메트릭 앞면 기준 2D 스프라이트(`SpriteRenderer` + `IsometricBillboard`, 발바닥 중앙 피벗 + 발밑 그림자)로 교체하고, 프로덕션 3D 모델 아트 제작을 배제합니다.
+- [ ] **2D 스프라이트 전용 Occlusion Fade 셰이더 대응**
+  - `SpriteRenderer`의 `_MainTex` 알파 컷아웃·틴트·`flipX`/`flipY`를 그대로 지원하면서 `MaterialPropertyBlock`(`_OcclusionFade`)으로 반투명/디더 컷아웃을 제어하는 URP 2D 스프라이트용 Occlusion Fade 셰이더를 추가합니다.
+- [ ] **2D 빌보드 프랍 앞/뒤 깊이 정렬(Depth / Z-Buffer) 검증**
+  - 배경 2D 스프라이트(나무·기둥·건물)와 캐릭터·적·투사체·발밑 그림자가 교차할 때 `AlphaTest`/`ZWrite` 또는 정렬 레이어 규칙이 깨지지 않고 자연스럽게 앞/뒤로 가려지는지 확인합니다.
+- [ ] **2D 시각 실루엣 ↔ 3D 충돌/가림 콜라이더 규격 정렬**
+  - 캐릭터 이동·화살 충돌용 하단 콜라이더와 카메라 시선 가림 판정(`OcclusionFadeController`)용 상단 `Occluder` 볼륨이 2D 스프라이트 외곽과 정확히 맞물리도록 프랍 규격을 정립합니다.
 

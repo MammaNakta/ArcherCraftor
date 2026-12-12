@@ -4,9 +4,9 @@ using ArcherCraftor.Crafting;
 namespace ArcherCraftor.Combat
 {
     /// <summary>
-    /// 2D XY 평면에서 비행하며 적 타격 및 5종 특수 화살 기믹을 수행하는 투사체
+    /// 3D XZ 가슴 높이 평면에서 비행하며 적 타격 및 5종 특수 화살 기믹을 수행하는 투사체
     /// </summary>
-    [RequireComponent(typeof(CircleCollider2D))]
+    [RequireComponent(typeof(SphereCollider))]
     public class ArrowProjectile : MonoBehaviour
     {
         [Header("Flight Settings")]
@@ -22,7 +22,7 @@ namespace ArcherCraftor.Combat
         [SerializeField] private GameObject hitObstaclePrefab;
         [SerializeField] private Sprite zoneSprite;
 
-        private Vector2 moveDirection;
+        private Vector3 moveDirection = Vector3.forward;
         private ArrowType arrowType = ArrowType.Standard;
         private float chargeRatio;
         private float traveledDistance;
@@ -30,13 +30,15 @@ namespace ArcherCraftor.Combat
         private int remainingPierce;
         private bool isDisposed;
 
-        private readonly Collider2D[] overlapBuffer = new Collider2D[32];
-        private ContactFilter2D allFilter;
+        private readonly Collider[] overlapBuffer = new Collider[32];
 
         private void Awake()
         {
             remainingPierce = pierceCount;
-            allFilter = ContactFilter2D.noFilter;
+            if (TryGetComponent<SphereCollider>(out var col))
+            {
+                col.isTrigger = true;
+            }
         }
 
         public void Initialize(
@@ -49,7 +51,21 @@ namespace ArcherCraftor.Combat
             float minRange = 7f,
             float maxAimRange = 22f)
         {
-            moveDirection = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
+            Initialize(new Vector3(direction.x, 0f, direction.y), charge, baseSpeed, baseDamage, basePierce, type, minRange, maxAimRange);
+        }
+
+        public void Initialize(
+            Vector3 direction3D,
+            float charge,
+            float baseSpeed = 25f,
+            float baseDamage = 30f,
+            int basePierce = 1,
+            ArrowType type = ArrowType.Standard,
+            float minRange = 7f,
+            float maxAimRange = 22f)
+        {
+            Vector3 flat = new Vector3(direction3D.x, 0f, direction3D.z);
+            moveDirection = flat.sqrMagnitude > 0.0001f ? flat.normalized : Vector3.forward;
             chargeRatio = Mathf.Clamp01(charge);
             arrowType = type;
 
@@ -64,10 +80,10 @@ namespace ArcherCraftor.Combat
                 remainingPierce += 1;
             }
 
-            float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
-            transform.rotation = Quaternion.Euler(0f, 0f, angle);
+            transform.rotation = Quaternion.LookRotation(moveDirection, Vector3.up);
 
-            if (TryGetComponent<SpriteRenderer>(out var sr))
+            SpriteRenderer sr = GetComponentInChildren<SpriteRenderer>();
+            if (sr != null)
             {
                 sr.color = ArrowVisualProfile.GetArrowColor(arrowType);
             }
@@ -78,7 +94,7 @@ namespace ArcherCraftor.Combat
             if (isDisposed) return;
 
             float stepDist = speed * Time.deltaTime;
-            transform.position += (Vector3)(moveDirection * stepDist);
+            transform.position += moveDirection * stepDist;
             traveledDistance += stepDist;
 
             lifeTimer += Time.deltaTime;
@@ -92,7 +108,7 @@ namespace ArcherCraftor.Combat
             }
         }
 
-        private void OnTriggerEnter2D(Collider2D other)
+        private void OnTriggerEnter(Collider other)
         {
             if (isDisposed) return;
             if (other.CompareTag("Player")) return;
@@ -121,7 +137,7 @@ namespace ArcherCraftor.Combat
             }
         }
 
-        private void TriggerSpecialImpact(Vector3 impactPoint, Collider2D directTarget, bool hitObstacle)
+        private void TriggerSpecialImpact(Vector3 impactPoint, Collider directTarget, bool hitObstacle)
         {
             bool isCharged = chargeRatio >= 0.5f;
 
@@ -173,15 +189,15 @@ namespace ArcherCraftor.Combat
             float radius = isCharged ? 3.4f : 2.0f;
             float aoeDamage = isCharged ? damage * 0.9f : damage * 0.5f;
 
-            int count = Physics2D.OverlapCircle((Vector2)center, radius, allFilter, overlapBuffer);
+            int count = Physics.OverlapSphereNonAlloc(center, radius, overlapBuffer);
             for (int i = 0; i < count; i++)
             {
-                Collider2D col = overlapBuffer[i];
+                Collider col = overlapBuffer[i];
                 if (col == null) continue;
 
                 if (col.CompareTag("Enemy") && col.TryGetComponent<IDamageable>(out var enemyDmg))
                 {
-                    enemyDmg.TakeDamage(aoeDamage, center, Vector2.zero);
+                    enemyDmg.TakeDamage(aoeDamage, center, Vector3.zero);
                 }
             }
 
@@ -197,30 +213,32 @@ namespace ArcherCraftor.Combat
             bool isCharged = chargeRatio >= 0.5f;
             float chainRadius = isCharged ? 5.0f : 3.4f;
 
-            int count = Physics2D.OverlapCircle((Vector2)center, chainRadius, allFilter, overlapBuffer);
+            int count = Physics.OverlapSphereNonAlloc(center, chainRadius, overlapBuffer);
             for (int i = 0; i < count; i++)
             {
-                Collider2D col = overlapBuffer[i];
+                Collider col = overlapBuffer[i];
                 if (col == null) continue;
 
                 if (col.CompareTag("Enemy") && col.TryGetComponent<IDamageable>(out var enemyDmg))
                 {
-                    enemyDmg.TakeDamage(isCharged ? damage * 0.85f : damage * 0.45f, col.transform.position, Vector2.zero);
+                    enemyDmg.TakeDamage(isCharged ? damage * 0.85f : damage * 0.45f, col.transform.position, Vector3.zero);
                 }
             }
         }
 
         private void ApplyRadialCrowdControl(Vector3 center, float radius, float stunDuration, float knockbackForce)
         {
-            int count = Physics2D.OverlapCircle((Vector2)center, radius, allFilter, overlapBuffer);
+            int count = Physics.OverlapSphereNonAlloc(center, radius, overlapBuffer);
             for (int i = 0; i < count; i++)
             {
-                Collider2D col = overlapBuffer[i];
+                Collider col = overlapBuffer[i];
                 if (col == null || !col.CompareTag("Enemy")) continue;
 
                 if (col.TryGetComponent<ICrowdControlTarget>(out var cc))
                 {
-                    Vector2 pushDir = ((Vector2)col.transform.position - (Vector2)center).normalized;
+                    Vector3 pushDir = col.transform.position - center;
+                    pushDir.y = 0f;
+                    pushDir = pushDir.sqrMagnitude > 0.0001f ? pushDir.normalized : Vector3.forward;
                     cc.ApplyKnockback(pushDir * knockbackForce);
                     cc.ApplyStun(stunDuration);
                 }
@@ -229,10 +247,10 @@ namespace ArcherCraftor.Combat
 
         private void ApplyRadialFreeze(Vector3 center, float radius, float freezeDuration)
         {
-            int count = Physics2D.OverlapCircle((Vector2)center, radius, allFilter, overlapBuffer);
+            int count = Physics.OverlapSphereNonAlloc(center, radius, overlapBuffer);
             for (int i = 0; i < count; i++)
             {
-                Collider2D col = overlapBuffer[i];
+                Collider col = overlapBuffer[i];
                 if (col == null || !col.CompareTag("Enemy")) continue;
 
                 if (col.TryGetComponent<ICrowdControlTarget>(out var cc))
@@ -245,7 +263,8 @@ namespace ArcherCraftor.Combat
         private void SpawnHazardZone(Vector3 position, HazardZone2D.ZoneKind kind, float radius, float duration, float tickDamage)
         {
             GameObject zoneObj = new GameObject($"Zone_{kind}");
-            zoneObj.transform.position = new Vector3(position.x, position.y, 0f);
+            zoneObj.transform.position = new Vector3(position.x, 0.04f, position.z);
+            zoneObj.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
 
             SpriteRenderer sr = null;
             if (zoneSprite != null)
@@ -264,7 +283,6 @@ namespace ArcherCraftor.Combat
         {
             if (prefab != null)
             {
-                position.z = 0f;
                 Instantiate(prefab, position, Quaternion.identity);
             }
         }

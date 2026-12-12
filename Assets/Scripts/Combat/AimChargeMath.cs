@@ -53,6 +53,33 @@ namespace ArcherCraftor.Combat
             return RotateDirection2D(aimDirection, offsetDegrees);
         }
 
+        /// <summary>
+        /// 3D XZ 평면에서 기준 방향 벡터를 Y축 중심으로 지정 각도(도)만큼 회전시킨 정규화 벡터를 반환합니다.
+        /// </summary>
+        public static Vector3 RotateDirectionXZ(Vector3 direction, float angleDegrees)
+        {
+            Vector3 flat = new Vector3(direction.x, 0f, direction.z);
+            Vector3 normalized = flat.sqrMagnitude > 0.0001f ? flat.normalized : Vector3.forward;
+            if (Mathf.Approximately(angleDegrees, 0f)) return normalized;
+
+            float rad = angleDegrees * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad);
+            float sin = Mathf.Sin(rad);
+            return new Vector3(
+                normalized.x * cos - normalized.z * sin,
+                0f,
+                normalized.x * sin + normalized.z * cos);
+        }
+
+        /// <summary>
+        /// 3D XZ 평면에서 기준 조준 방향과 차징 비율에 따른 부채꼴 범위 내 랜덤 발사 방향을 반환합니다.
+        /// </summary>
+        public static Vector3 ApplyRandomSpreadXZ(Vector3 aimDirection, float chargeRatio)
+        {
+            float offsetDegrees = SampleSpreadOffsetDegrees(chargeRatio, Random.value);
+            return RotateDirectionXZ(aimDirection, offsetDegrees);
+        }
+
         public static float CalculateAimRange(float chargeRatio, float minRange = 6f, float maxRange = 22f)
         {
             return Mathf.Lerp(minRange, maxRange, Mathf.Clamp01(chargeRatio));
@@ -77,7 +104,7 @@ namespace ArcherCraftor.Combat
     /// </summary>
     public interface ICrowdControlTarget
     {
-        void ApplyKnockback(Vector2 impulse);
+        void ApplyKnockback(Vector3 impulse);
         void ApplyStun(float duration);
         void ApplySlow(float speedMultiplier, float duration);
         void ApplyFreeze(float duration);
