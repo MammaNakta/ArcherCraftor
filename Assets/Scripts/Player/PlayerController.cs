@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Serialization;
 using ArcherCraftor.Combat;
 using ArcherCraftor.Core;
@@ -55,6 +56,8 @@ namespace ArcherCraftor.Player
         [SerializeField] private float walkBobAmplitude = 0.045f;
         [SerializeField] private float walkBobFrequency = 11f;
 
+        private static PhysicsMaterial runtimeZeroFrictionMaterial;
+
         private Rigidbody rb;
         private Health playerHealth;
         private PlayerBow playerBow;
@@ -83,7 +86,7 @@ namespace ArcherCraftor.Player
         public Vector2 AimWorldPosition => new Vector2(aimPoint3D.x, aimPoint3D.z);
         public Vector3 AimWorldPosition3D => aimPoint3D;
         public float AimPlaneHeight => cameraFollow != null ? cameraFollow.AimPlaneHeight : aimPlaneHeight;
-        public Vector3 AimOriginWorld => new Vector3(transform.position.x, AimPlaneHeight, transform.position.z);
+        public Vector3 AimOriginWorld => new Vector3(transform.position.x, transform.position.y + AimPlaneHeight, transform.position.z);
         public float AimAngleDegrees => Mathf.Atan2(aimDirection3D.z, aimDirection3D.x) * Mathf.Rad2Deg;
         public bool IsDashing => isDashing;
         public int CurrentDashCharges => EnsureDashChargeCore().CurrentCharges;
@@ -96,8 +99,14 @@ namespace ArcherCraftor.Player
         {
             rb = GetComponent<Rigidbody>();
             rb.useGravity = false;
-            rb.constraints = RigidbodyConstraints.FreezePositionY | RigidbodyConstraints.FreezeRotation;
+            rb.constraints = RigidbodyConstraints.FreezeRotation;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+
+            if (TryGetComponent<CapsuleCollider>(out var capsule) && capsule.sharedMaterial == null)
+            {
+                capsule.sharedMaterial = GetOrCreateZeroFrictionMaterial();
+            }
 
             playerHealth = GetComponent<Health>();
             playerBow = GetComponent<PlayerBow>();
@@ -108,6 +117,14 @@ namespace ArcherCraftor.Player
             {
                 bodyBaseLocalPos = bodyRenderer.transform.localPosition;
                 if (bodyFrontSprite == null) bodyFrontSprite = bodyRenderer.sprite;
+
+                Transform billboardParent = bodyRenderer.transform.parent;
+                if (billboardParent != null && !billboardParent.TryGetComponent<SortingGroup>(out _))
+                {
+                    var sortingGroup = billboardParent.gameObject.AddComponent<SortingGroup>();
+                    sortingGroup.sortingLayerName = "Actors";
+                    sortingGroup.sortingOrder = 0;
+                }
             }
 
             if (bowRenderer != null)
@@ -182,17 +199,16 @@ namespace ArcherCraftor.Player
 
         private void HandleInput()
         {
-            float horizontal = Input.GetAxisRaw("Horizontal");
-            float vertical = Input.GetAxisRaw("Vertical");
+            Vector2 moveInput = GameInput.GetMoveInput();
             float yaw = cameraFollow != null ? cameraFollow.YawDegrees : IsometricCameraMath.DefaultYawDegrees;
-            moveDirection3D = IsometricCameraMath.ConvertScreenInputToIsometricXZ(new Vector2(horizontal, vertical), yaw);
+            moveDirection3D = IsometricCameraMath.ConvertScreenInputToIsometricXZ(moveInput, yaw);
 
             if (EnsureDashChargeCore().Tick(Time.deltaTime))
             {
                 NotifyDashChargesChanged();
             }
 
-            if (Input.GetKeyDown(KeyCode.Space))
+            if (GameInput.WasDashPressedThisFrame())
             {
                 TryStartDash();
             }
@@ -202,8 +218,8 @@ namespace ArcherCraftor.Player
         {
             if (mainCamera == null) return;
 
-            float planeHeight = AimPlaneHeight;
-            Ray mouseRay = mainCamera.ScreenPointToRay(Input.mousePosition);
+            float planeHeight = transform.position.y + AimPlaneHeight;
+            Ray mouseRay = mainCamera.ScreenPointToRay(GameInput.GetPointerScreenPosition());
             if (IsometricCameraMath.TryIntersectHorizontalPlane(mouseRay, planeHeight, out Vector3 worldPoint))
             {
                 aimPoint3D = worldPoint;
@@ -315,18 +331,30 @@ namespace ArcherCraftor.Player
 
         private void HandleMovement()
         {
+            Vector3 horizontalVelocity;
             if (isDashing)
             {
-                rb.linearVelocity = dashDirection3D * dashSpeed;
+                horizontalVelocity = dashDirection3D * dashSpeed;
                 dashTimer -= Time.fixedDeltaTime;
                 if (dashTimer <= 0f)
                 {
                     EndDash();
                 }
-                return;
+            }
+            else
+            {
+                horizontalVelocity = moveDirection3D * (moveSpeed * speedMultiplier * speedBoostMultiplier);
             }
 
-            rb.linearVelocity = moveDirection3D * (moveSpeed * speedMultiplier * speedBoostMultiplier);
+            float verticalVel = 0f;
+            if (TerrainElevationRegistry.HasSurfaces)
+            {
+                Vector3 nextXZ = transform.position + horizontalVelocity * Time.fixedDeltaTime;
+                float targetGroundY = TerrainElevationRegistry.SampleGroundHeight(nextXZ);
+                verticalVel = TerrainElevationMath.ComputeVerticalTrackingVelocity(transform.position.y, targetGroundY, Time.fixedDeltaTime);
+            }
+
+            rb.linearVelocity = new Vector3(horizontalVelocity.x, verticalVel, horizontalVelocity.z);
         }
 
         public bool TryStartDash()
@@ -416,6 +444,22 @@ namespace ArcherCraftor.Player
         {
             EnsureDashChargeCore().RefillAll();
             NotifyDashChargesChanged();
+        }
+
+        private static PhysicsMaterial GetOrCreateZeroFrictionMaterial()
+        {
+            if (runtimeZeroFrictionMaterial == null)
+            {
+                runtimeZeroFrictionMaterial = new PhysicsMaterial("Runtime_ZeroFriction")
+                {
+                    dynamicFriction = 0f,
+                    staticFriction = 0f,
+                    bounciness = 0f,
+                    frictionCombine = PhysicsMaterialCombine.Minimum,
+                    bounceCombine = PhysicsMaterialCombine.Minimum
+                };
+            }
+            return runtimeZeroFrictionMaterial;
         }
 
         private DashChargeCore EnsureDashChargeCore()

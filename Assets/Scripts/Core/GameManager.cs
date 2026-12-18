@@ -56,7 +56,7 @@ namespace ArcherCraftor.Core
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.R))
+            if (GameInput.WasRestartPressedThisFrame())
             {
                 RestartCurrentScene();
             }

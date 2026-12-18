@@ -1,4 +1,5 @@
 using UnityEngine;
+using ArcherCraftor.Core;
 using ArcherCraftor.Crafting;
 
 namespace ArcherCraftor.Combat
@@ -31,14 +32,28 @@ namespace ArcherCraftor.Combat
         private bool isDisposed;
 
         private readonly Collider[] overlapBuffer = new Collider[32];
+        private readonly RaycastHit[] sweptHitBuffer = new RaycastHit[16];
+        private readonly int[] hitTargetIds = new int[16];
+        private int hitTargetCount;
+        private SphereCollider selfCollider;
+        private int obstacleLayer;
+        private int enemyBulletLayer;
+        private int playerArrowLayer;
+        private float hitCastRadius = 0.35f;
 
         private void Awake()
         {
             remainingPierce = pierceCount;
-            if (TryGetComponent<SphereCollider>(out var col))
+            selfCollider = GetComponent<SphereCollider>();
+            if (selfCollider != null)
             {
-                col.isTrigger = true;
+                selfCollider.isTrigger = true;
+                hitCastRadius = Mathf.Max(0.15f, selfCollider.radius);
             }
+
+            obstacleLayer = LayerMask.NameToLayer("Obstacle");
+            enemyBulletLayer = LayerMask.NameToLayer("EnemyBullet");
+            playerArrowLayer = LayerMask.NameToLayer("PlayerArrow");
         }
 
         public void Initialize(
@@ -68,6 +83,7 @@ namespace ArcherCraftor.Combat
             moveDirection = flat.sqrMagnitude > 0.0001f ? flat.normalized : Vector3.forward;
             chargeRatio = Mathf.Clamp01(charge);
             arrowType = type;
+            hitTargetCount = 0;
 
             var specs = AimChargeMath.CalculateArrowSpecs(chargeRatio, baseSpeed, baseDamage, basePierce);
             speed = specs.speed;
@@ -94,7 +110,19 @@ namespace ArcherCraftor.Combat
             if (isDisposed) return;
 
             float stepDist = speed * Time.deltaTime;
-            transform.position += moveDirection * stepDist;
+            PerformSweptHitCheck(stepDist);
+            if (isDisposed) return;
+
+            Vector3 nextPos = transform.position + moveDirection * stepDist;
+            if (TerrainElevationRegistry.HasSurfaces)
+            {
+                float targetY = TerrainElevationRegistry.SampleGroundHeight(nextPos) + IsometricCameraMath.DefaultAimPlaneHeight;
+                if (targetY <= transform.position.y + 0.65f)
+                {
+                    nextPos.y = Mathf.MoveTowards(transform.position.y, targetY, stepDist * 0.45f);
+                }
+            }
+            transform.position = nextPos;
             traveledDistance += stepDist;
 
             lifeTimer += Time.deltaTime;
@@ -110,18 +138,74 @@ namespace ArcherCraftor.Combat
 
         private void OnTriggerEnter(Collider other)
         {
-            if (isDisposed) return;
-            if (other.CompareTag("Player")) return;
+            HandleColliderHit(other, transform.position);
+        }
 
-            if (other.CompareTag("Enemy") || other.GetComponent<IDamageable>() != null)
+        private void PerformSweptHitCheck(float stepDist)
+        {
+            if (stepDist <= 0.0001f) return;
+
+            int count = Physics.SphereCastNonAlloc(
+                transform.position,
+                hitCastRadius,
+                moveDirection,
+                sweptHitBuffer,
+                stepDist,
+                ~0,
+                QueryTriggerInteraction.Collide);
+
+            if (count <= 0) return;
+
+            for (int i = 1; i < count; i++)
             {
-                if (other.TryGetComponent<IDamageable>(out var damageable))
+                RaycastHit key = sweptHitBuffer[i];
+                int j = i - 1;
+                while (j >= 0 && sweptHitBuffer[j].distance > key.distance)
                 {
-                    damageable.TakeDamage(damage, transform.position, moveDirection);
+                    sweptHitBuffer[j + 1] = sweptHitBuffer[j];
+                    j--;
                 }
+                sweptHitBuffer[j + 1] = key;
+            }
 
-                TriggerSpecialImpact(transform.position, other, hitObstacle: false);
-                SpawnEffect(hitFleshPrefab, transform.position);
+            for (int i = 0; i < count; i++)
+            {
+                if (isDisposed) break;
+                HandleColliderHit(sweptHitBuffer[i].collider, sweptHitBuffer[i].point);
+            }
+        }
+
+        private void HandleColliderHit(Collider other, Vector3 hitPoint)
+        {
+            if (isDisposed || other == null || other == selfCollider) return;
+            if (other.CompareTag("Player") || other.transform.root.CompareTag("Player")) return;
+            if (other.CompareTag("Pickup")) return;
+
+            int otherLayer = other.gameObject.layer;
+            if ((enemyBulletLayer >= 0 && otherLayer == enemyBulletLayer) ||
+                (playerArrowLayer >= 0 && otherLayer == playerArrowLayer))
+            {
+                return;
+            }
+
+            if (!other.TryGetComponent<IDamageable>(out var damageable))
+            {
+                damageable = other.GetComponentInParent<IDamageable>();
+            }
+
+            if (other.CompareTag("Enemy") || damageable != null)
+            {
+                int targetId = damageable is Component comp ? comp.GetInstanceID() : other.GetInstanceID();
+                if (HasAlreadyHit(targetId))
+                {
+                    return;
+                }
+                RecordHit(targetId);
+
+                damageable?.TakeDamage(damage, hitPoint, moveDirection);
+
+                TriggerSpecialImpact(hitPoint, other, hitObstacle: false);
+                SpawnEffect(hitFleshPrefab, hitPoint);
 
                 remainingPierce--;
                 if (remainingPierce <= 0)
@@ -129,11 +213,31 @@ namespace ArcherCraftor.Combat
                     DestroySelf();
                 }
             }
-            else if (other.gameObject.layer == LayerMask.NameToLayer("Obstacle") || other.CompareTag("Obstacle"))
+            else if (!other.isTrigger && ((obstacleLayer >= 0 && otherLayer == obstacleLayer) || other.CompareTag("Obstacle")))
             {
-                TriggerSpecialImpact(transform.position, other, hitObstacle: true);
-                SpawnEffect(hitObstaclePrefab, transform.position);
+                TriggerSpecialImpact(hitPoint, other, hitObstacle: true);
+                SpawnEffect(hitObstaclePrefab, hitPoint);
                 DestroySelf();
+            }
+        }
+
+        private bool HasAlreadyHit(int targetId)
+        {
+            for (int i = 0; i < hitTargetCount; i++)
+            {
+                if (hitTargetIds[i] == targetId)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void RecordHit(int targetId)
+        {
+            if (hitTargetCount < hitTargetIds.Length)
+            {
+                hitTargetIds[hitTargetCount++] = targetId;
             }
         }
 

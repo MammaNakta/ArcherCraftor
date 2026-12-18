@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using ArcherCraftor.Combat;
+using ArcherCraftor.Core;
 using ArcherCraftor.Player;
 
 namespace ArcherCraftor.Crafting
@@ -128,15 +129,6 @@ namespace ArcherCraftor.Crafting
     public class ConsumableQuickBarManager : MonoBehaviour
     {
         public static ConsumableQuickBarManager Instance { get; private set; }
-
-        private static readonly KeyCode[] Hotkeys =
-        {
-            KeyCode.Alpha1,
-            KeyCode.Alpha2,
-            KeyCode.Alpha3,
-            KeyCode.Alpha4,
-            KeyCode.Alpha5
-        };
 
         [Header("Starting Consumables (Slots 1~4, Slot 5 Empty)")]
         [Tooltip("1번 슬롯 시작 치유 물약 수량")]
@@ -311,9 +303,9 @@ namespace ArcherCraftor.Crafting
 
         private void Update()
         {
-            for (int i = 0; i < Hotkeys.Length; i++)
+            for (int i = 0; i < ConsumableQuickBarCore.SlotCount; i++)
             {
-                if (Input.GetKeyDown(Hotkeys[i]))
+                if (GameInput.WasConsumableSlotPressedThisFrame(i))
                 {
                     TryUseSlot(i);
                 }

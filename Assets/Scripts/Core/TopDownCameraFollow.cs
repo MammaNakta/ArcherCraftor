@@ -69,8 +69,8 @@ namespace ArcherCraftor.Core
 
             if (cam != null)
             {
-                Ray mouseRay = cam.ScreenPointToRay(Input.mousePosition);
-                if (IsometricCameraMath.TryIntersectHorizontalPlane(mouseRay, aimPlaneHeight, out Vector3 aimWorld))
+                Ray mouseRay = cam.ScreenPointToRay(GameInput.GetPointerScreenPosition());
+                if (IsometricCameraMath.TryIntersectHorizontalPlane(mouseRay, target.position.y + aimPlaneHeight, out Vector3 aimWorld))
                 {
                     Vector3 aimOffset = IsometricCameraMath.CalculateAimPeekOffset(
                         target.position,
