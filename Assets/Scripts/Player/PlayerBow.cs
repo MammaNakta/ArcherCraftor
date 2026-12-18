@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using ArcherCraftor.Combat;
+using ArcherCraftor.Core;
 using ArcherCraftor.Crafting;
 
 namespace ArcherCraftor.Player
@@ -78,19 +79,19 @@ namespace ArcherCraftor.Player
             var crafting = FieldCraftingManager.Instance;
             if (crafting == null) return;
 
-            float scroll = Input.mouseScrollDelta.y;
+            float scroll = GameInput.GetScrollY();
             if (Mathf.Abs(scroll) > 0.01f)
             {
                 // 휠 위로(scroll > 0) = UI 세로 레일 위쪽(index - 1), 아래로(scroll < 0) = 아래쪽(index + 1)
                 crafting.CycleSpecialArrow(scroll > 0f ? -1 : 1);
             }
 
-            if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.E))
+            if (GameInput.WasCraftMaxPressedThisFrame())
             {
                 crafting.CraftMaxSelected();
             }
 
-            if (Input.GetMouseButtonDown(2))
+            if (GameInput.WasCraftSinglePressedThisFrame())
             {
                 crafting.TryCraftSelectedSingle();
             }
@@ -101,11 +102,11 @@ namespace ArcherCraftor.Player
             // 차징 시작 (좌클릭 = 기본 화살, 우클릭 = 특수 화살)
             if (!isCharging && cooldownTimer <= 0f)
             {
-                if (Input.GetMouseButtonDown(0))
+                if (GameInput.WasPrimaryFirePressedThisFrame())
                 {
                     BeginCharge(isSpecial: false);
                 }
-                else if (Input.GetMouseButtonDown(1))
+                else if (GameInput.WasSpecialFirePressedThisFrame())
                 {
                     if (CanStartSpecialCharge())
                     {
@@ -116,9 +117,10 @@ namespace ArcherCraftor.Player
 
             if (!isCharging) return;
 
-            int activeMouseButton = chargingSpecial ? 1 : 0;
+            bool isHeld = chargingSpecial ? GameInput.IsSpecialFirePressed() : GameInput.IsPrimaryFirePressed();
+            bool wasReleased = chargingSpecial ? GameInput.WasSpecialFireReleasedThisFrame() : GameInput.WasPrimaryFireReleasedThisFrame();
 
-            if (Input.GetMouseButton(activeMouseButton))
+            if (isHeld)
             {
                 chargeTimer += Time.deltaTime * chargeSpeedBoostMultiplier;
                 currentCharge = chargeTimer <= quickShotThreshold * 0.5f
@@ -127,7 +129,7 @@ namespace ArcherCraftor.Player
                 OnChargeUpdated?.Invoke(currentCharge);
             }
 
-            if (Input.GetMouseButtonUp(activeMouseButton))
+            if (wasReleased)
             {
                 FireBow();
             }
@@ -187,7 +189,7 @@ namespace ArcherCraftor.Player
             }
 
             Vector3 shootDirection3D = AimChargeMath.ApplyRandomSpreadXZ(aimDirection3D, releasedCharge);
-            float aimHeight = playerController.AimPlaneHeight;
+            float aimHeight = playerController.AimOriginWorld.y;
 
             Vector3 spawnPosition = firePoint != null
                 ? firePoint.position

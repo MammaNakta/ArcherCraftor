@@ -2,6 +2,7 @@
     "name": "ArcherCraftor.Runtime",
     "rootNamespace": "ArcherCraftor",
     "references": [
+        "Unity.InputSystem",
         "Unity.TextMeshPro",
         "UnityEngine.UI"
     ],

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using ArcherCraftor.Combat;
+using ArcherCraftor.Core;
 using ArcherCraftor.Crafting;
 using ArcherCraftor.Player;
 
@@ -66,7 +67,7 @@ namespace ArcherCraftor.UI
         {
             if (crosshairRect != null)
             {
-                crosshairRect.position = Input.mousePosition;
+                crosshairRect.position = GameInput.GetPointerScreenPosition();
             }
 
             if (playerController != null)

@@ -39,5 +39,5 @@ globs: **/Assets/Scripts/Core/**/*.cs, **/Assets/Scripts/Player/**/*.cs, **/Asse
 - **머티리얼 인스턴스 누수 금지 (`MaterialPropertyBlock`)**:
   - 런타임에 가림 오브젝트 투명도/컷아웃 반경을 제어할 때 `renderer.material` 반복 접근을 금지하며, 반드시 **`MaterialPropertyBlock`**(예: `_OcclusionFade`, `_PlayerScreenPos`) 또는 공유 머티리얼 프로퍼티를 사용합니다.
 - **시인성 & 보간 규격**:
-  - 페이드 최소 알파는 **`0.20 ~ 0.35`** 범위를 유지해 가림 구조물의 실루엣을 잃지 않으면서 플레이어·적·독기 탄막이 선명히 보이도록 합니다.
-  - 즉시 깜빡임 대신 `MoveTowards` / `SmoothDamp` 기반 부드러운 페이드 전환을 적용합니다.
+  - 2D 프랍 가림 페이드는 디더링 점 깨짐 대신 부드러운 알파 블렌딩(`Transparent` + `SortingGroup` 발바닥 깊이 정렬)을 사용하며, 페이드 최소 알파는 **`0.20 ~ 0.70` (권장 `0.50`)** 범위를 유지해 가림 구조물의 형태와 질감을 잃지 않으면서 플레이어·적·독기 탄막이 선명히 보이도록 합니다.
+  - 플레이어가 프랍 뒤쪽에서 가려질 때만 페이드하고, `MoveTowards` / `SmoothDamp` 기반 부드러운 페이드 전환을 적용합니다.

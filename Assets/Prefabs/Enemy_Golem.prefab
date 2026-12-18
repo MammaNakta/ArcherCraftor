@@ -45,6 +45,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8c8390a256db45069a6b615f8bb51968, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ArcherCraftor.Runtime::ArcherCraftor.Core.IsometricBillboard
+  rollDegrees: 0
 --- !u!1 &864305242877729203
 GameObject:
   m_ObjectHideFlags: 0
@@ -59,6 +60,7 @@ GameObject:
   - component: {fileID: 1474625054240050640}
   - component: {fileID: 7153689502849388315}
   - component: {fileID: 5859149462589228688}
+  - component: {fileID: 4341820357820420634}
   m_Layer: 8
   m_Name: Enemy_Golem
   m_TagString: Enemy
@@ -184,8 +186,45 @@ MonoBehaviour:
   targetAimHeight: 0.8
   attackInterval: 5
   defaultPattern: 0
+  attackWindupDuration: 0
+  attackFirePoseDuration: 0
+  bulletSpeed: 10
+  spriteRenderer: {fileID: 0}
+  frontIdleSprite: {fileID: 0}
+  backIdleSprite: {fileID: 0}
+  attackWindupSprite: {fileID: 0}
+  attackFireSprite: {fileID: 0}
+  scaleResponseSpeed: 14
   pickupPrefab: {fileID: 0}
   dropResourceType: 1
+  hitFlashDuration: 0.1
+  hitFlashColor: {r: 1, g: 0.45, b: 0.45, a: 1}
+--- !u!114 &4341820357820420634
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 864305242877729203}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 754a131169554c6fa4d04c159bc75cd6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ArcherCraftor.Runtime::ArcherCraftor.UI.EnemyHealthBar
+  targetHealth: {fileID: 0}
+  verticalOffset: 1.95
+  barWidth: 1.4
+  barHeight: 0.17
+  borderThickness: 0.04
+  hideWhenFull: 0
+  borderColor: {r: 0.08, g: 0.09, b: 0.11, a: 0.92}
+  backgroundColor: {r: 0.18, g: 0.19, b: 0.22, a: 0.88}
+  fillColor: {r: 0.9, g: 0.22, b: 0.22, a: 1}
+  trailColor: {r: 1, g: 0.78, b: 0.28, a: 0.95}
+  trailDelay: 0.22
+  trailSpeed: 2.4
+  sortingLayerName: Effects
+  baseSortingOrder: 20
 --- !u!1 &1450073755245449511
 GameObject:
   m_ObjectHideFlags: 0
@@ -296,7 +335,7 @@ SpriteRenderer:
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 1004
   m_SortingLayer: 4
-  m_SortingOrder: 9
+  m_SortingOrder: 0
   m_MaskInteraction: 0
   m_Sprite: {fileID: 21300000, guid: dae6823784e3b5244ac6627a0b89efa2, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
@@ -318,6 +357,7 @@ GameObject:
   m_Component:
   - component: {fileID: 9210588436986156582}
   - component: {fileID: 8424799618900359967}
+  - component: {fileID: 1140000000000000901}
   m_Layer: 0
   m_Name: ShadowDisc
   m_TagString: Untagged
@@ -333,13 +373,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7761179459174844184}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0, y: 0.02, z: 0}
-  m_LocalScale: {x: 1.25, y: 1.25, z: 1}
+  m_LocalRotation: {x: 0.6532815, y: 0.27059808, z: -0.27059808, w: 0.6532815}
+  m_LocalPosition: {x: 0.0636396, y: 0.015, z: -0.021213207}
+  m_LocalScale: {x: 1.15, y: 0.8764261, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 6786160436051460430}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 90, y: 45, z: 0}
 --- !u!212 &8424799618900359967
 SpriteRenderer:
   serializedVersion: 2
@@ -389,8 +429,8 @@ SpriteRenderer:
   m_SortingLayer: 2
   m_SortingOrder: 1
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: ed69aaa14d4670e418b662f1f190c654, type: 3}
-  m_Color: {r: 0, g: 0, b: 0, a: 0.42}
+  m_Sprite: {fileID: 21300000, guid: 9c8cdb81d3be4cb39d165d32448c3a63, type: 3}
+  m_Color: {r: 0.04, g: 0.07, b: 0.03, a: 0.48}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -399,3 +439,20 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
+--- !u!114 &1140000000000000901
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7761179459174844184}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 065ad46c631d4006a346a99e3671bf19, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ArcherCraftor.Runtime::ArcherCraftor.Core.IsometricGroundShadow
+  shadowWidth: 1.15
+  screenHeightRatio: 0.44
+  castOffsetRight: 0.06
+  castOffsetBack: 0.03
+  groundY: 0.015

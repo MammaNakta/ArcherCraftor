@@ -1,6 +1,8 @@
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -149,6 +151,11 @@ namespace ArcherCraftor.Tests.PlayMode
         public IEnumerator HudButtons_OnClick_DriveConsumablesAndWheelSelection()
         {
             yield return LoadPrototypeScene();
+
+            EventSystem eventSystem = Object.FindFirstObjectByType<EventSystem>();
+            Assert.IsNotNull(eventSystem, "PrototypeSandbox 씬에 EventSystem이 존재해야 합니다.");
+            Assert.IsNotNull(eventSystem.GetComponent<InputSystemUIInputModule>(), "EventSystem은 InputSystemUIInputModule을 사용해야 합니다.");
+            Assert.IsNull(eventSystem.GetComponent<StandaloneInputModule>(), "레거시 StandaloneInputModule이 남아 있으면 안 됩니다.");
 
             GameObject canvas = GameObject.Find("InGame_Canvas");
             Button slot1Btn = canvas.transform.Find("ConsumableBarRoot/ConsumableSlot_1").GetComponent<Button>();

@@ -3,6 +3,7 @@
     "rootNamespace": "ArcherCraftor.Editor",
     "references": [
         "ArcherCraftor.Runtime",
+        "Unity.InputSystem",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.TextMeshPro",

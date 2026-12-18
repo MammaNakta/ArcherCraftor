@@ -1,4 +1,5 @@
 using UnityEngine;
+using ArcherCraftor.Core;
 
 namespace ArcherCraftor.Combat
 {
@@ -16,6 +17,15 @@ namespace ArcherCraftor.Combat
         [Header("Effects")]
         [SerializeField] private GameObject hitEffectPrefab;
 
+        [Header("Visual Alignment")]
+        [Tooltip("자식 IsometricBillboard를 카메라 화면상 비행 방향에 맞춰 회전할지 여부")]
+        [SerializeField] private bool alignBillboardToFlightDirection = true;
+        [Tooltip("스프라이트 기본 전방 오프셋(도). 우향(+X)=0, 상향(+Y)=-90, 좌향(-X)=180")]
+        [Range(-180f, 180f)]
+        [SerializeField] private float spriteForwardOffsetDegrees = 0f;
+
+        private IsometricBillboard visualBillboard;
+        private Camera mainCamera;
         private Vector3 moveDirection = Vector3.forward;
         private float lifeTimer;
         private bool isDestroyed;
@@ -29,6 +39,15 @@ namespace ArcherCraftor.Combat
             {
                 col.isTrigger = true;
             }
+
+            visualBillboard = GetComponentInChildren<IsometricBillboard>();
+            mainCamera = Camera.main;
+        }
+
+        public void SetVisualAlignment(bool align, float forwardOffsetDegrees)
+        {
+            alignBillboardToFlightDirection = align;
+            spriteForwardOffsetDegrees = forwardOffsetDegrees;
         }
 
         public void Initialize(Vector2 direction, float customSpeed = -1f, float customDamage = -1f)
@@ -45,13 +64,52 @@ namespace ArcherCraftor.Combat
             if (customDamage > 0f) damage = customDamage;
 
             transform.rotation = Quaternion.LookRotation(moveDirection, Vector3.up);
+            ApplyBillboardFlightRotation();
+        }
+
+        private void ApplyBillboardFlightRotation()
+        {
+            if (!alignBillboardToFlightDirection || visualBillboard == null) return;
+
+            Vector3 camRight;
+            Vector3 camUp;
+            Camera cam = mainCamera != null ? mainCamera : Camera.main;
+            if (cam != null)
+            {
+                mainCamera = cam;
+                camRight = cam.transform.right;
+                camUp = cam.transform.up;
+            }
+            else
+            {
+                Quaternion fallbackRot = IsometricCameraMath.GetFixedIsometricRotation();
+                camRight = fallbackRot * Vector3.right;
+                camUp = fallbackRot * Vector3.up;
+            }
+
+            float roll = IsometricCameraMath.CalculateBillboardRollDegrees(
+                moveDirection,
+                camRight,
+                camUp,
+                spriteForwardOffsetDegrees);
+            visualBillboard.SetRollAngle(roll);
         }
 
         private void Update()
         {
             if (isDestroyed) return;
 
-            transform.position += moveDirection * (speed * Time.deltaTime);
+            float stepDist = speed * Time.deltaTime;
+            Vector3 nextPos = transform.position + moveDirection * stepDist;
+            if (TerrainElevationRegistry.HasSurfaces)
+            {
+                float targetY = TerrainElevationRegistry.SampleGroundHeight(nextPos) + IsometricCameraMath.DefaultAimPlaneHeight;
+                if (targetY <= transform.position.y + 0.65f)
+                {
+                    nextPos.y = Mathf.MoveTowards(transform.position.y, targetY, stepDist * 0.45f);
+                }
+            }
+            transform.position = nextPos;
 
             lifeTimer += Time.deltaTime;
             if (lifeTimer >= lifetime)
@@ -83,7 +141,7 @@ namespace ArcherCraftor.Combat
                 SpawnEffect(hitEffectPrefab);
                 DestroyBullet();
             }
-            else if (other.gameObject.layer == LayerMask.NameToLayer("Obstacle") || other.CompareTag("Obstacle"))
+            else if (!other.isTrigger && (other.gameObject.layer == LayerMask.NameToLayer("Obstacle") || other.CompareTag("Obstacle")))
             {
                 SpawnEffect(hitEffectPrefab);
                 DestroyBullet();
