@@ -99,6 +99,8 @@ MonoBehaviour:
   damage: 15
   lifetime: 6
   hitEffectPrefab: {fileID: 0}
+  alignBillboardToFlightDirection: 1
+  spriteForwardOffsetDegrees: 0
 --- !u!1 &6066121612194713894
 GameObject:
   m_ObjectHideFlags: 0
@@ -144,6 +146,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8c8390a256db45069a6b615f8bb51968, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ArcherCraftor.Runtime::ArcherCraftor.Core.IsometricBillboard
+  rollDegrees: 0
 --- !u!212 &7875554622889504586
 SpriteRenderer:
   serializedVersion: 2
