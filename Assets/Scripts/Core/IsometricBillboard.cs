@@ -8,7 +8,22 @@ namespace ArcherCraftor.Core
     [ExecuteAlways]
     public class IsometricBillboard : MonoBehaviour
     {
+        [Tooltip("카메라 평면 기준 추가 Z축 회전 각도(도)")]
+        [SerializeField] private float rollDegrees;
+
         private Camera cachedCamera;
+
+        public float RollDegrees => rollDegrees;
+
+        public void SetRollAngle(float degrees)
+        {
+            rollDegrees = degrees;
+            if (cachedCamera == null)
+            {
+                cachedCamera = Camera.main;
+            }
+            ApplyBillboard();
+        }
 
         private void OnEnable()
         {
@@ -38,7 +53,9 @@ namespace ArcherCraftor.Core
         private void ApplyBillboard()
         {
             if (cachedCamera == null) return;
-            transform.rotation = cachedCamera.transform.rotation;
+            transform.rotation = Mathf.Abs(rollDegrees) > 0.001f
+                ? cachedCamera.transform.rotation * Quaternion.Euler(0f, 0f, rollDegrees)
+                : cachedCamera.transform.rotation;
         }
     }
 }

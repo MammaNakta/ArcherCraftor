@@ -9,7 +9,9 @@ namespace ArcherCraftor.Vision
     {
         private static readonly int OcclusionFadeId = Shader.PropertyToID("_OcclusionFade");
 
-        private Renderer[] targetRenderers;
+        [Tooltip("비어 있으면 하위 모든 Renderer를 자동 수집합니다. 지정 시 해당 Renderer(예: ShadowDisc 제외 PropSprite)만 페이드합니다.")]
+        [SerializeField] private Renderer[] targetRenderers;
+
         private MaterialPropertyBlock propertyBlock;
         private float currentAlpha = 1f;
 
@@ -19,6 +21,11 @@ namespace ArcherCraftor.Vision
         {
             CacheRenderers();
             SetFade(1f);
+        }
+
+        public void SetTargetRenderers(params Renderer[] renderers)
+        {
+            targetRenderers = renderers;
         }
 
         public void SetFade(float alpha)
@@ -32,12 +39,13 @@ namespace ArcherCraftor.Vision
                 return;
             }
 
-            propertyBlock.SetFloat(OcclusionFadeId, clamped);
             for (int i = 0; i < targetRenderers.Length; i++)
             {
                 Renderer r = targetRenderers[i];
                 if (r != null)
                 {
+                    r.GetPropertyBlock(propertyBlock);
+                    propertyBlock.SetFloat(OcclusionFadeId, clamped);
                     r.SetPropertyBlock(propertyBlock);
                 }
             }
@@ -45,7 +53,7 @@ namespace ArcherCraftor.Vision
 
         private void CacheRenderers()
         {
-            if (targetRenderers == null)
+            if (targetRenderers == null || targetRenderers.Length == 0)
             {
                 targetRenderers = GetComponentsInChildren<Renderer>(true);
             }

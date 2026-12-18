@@ -68,12 +68,12 @@
 
 > **전 아트 리소스 2D 통일 원칙**: 현재 고정 아이소메트릭 프로토타입에서 캐릭터와 적은 2D 스프라이트로 적용되었으나, 배경 오브젝트(`Occluder_RuinPillar`, `Occluder_ForestTree`)는 초기 검증용 3D 프리미티브 메시로 배치되어 있습니다. 앞으로 **캐릭터·적뿐만 아니라 배경·건물·나무·기둥·지형 프랍 등 모든 아트 리소스는 2D 스프라이트로 제작**하며, 3D 요소는 공간 좌표(XZ)·물리 콜라이더·시선 가림 판정 볼륨 용도로만 사용합니다.
 
-- [ ] **배경/환경 프랍 3D 메시 → 2D 스프라이트 교체**
-  - 임시 3D 기둥·나무 메시(`Cube`/`Cylinder`/`Sphere`)를 고정 아이소메트릭 앞면 기준 2D 스프라이트(`SpriteRenderer` + `IsometricBillboard`, 발바닥 중앙 피벗 + 발밑 그림자)로 교체하고, 프로덕션 3D 모델 아트 제작을 배제합니다.
-- [ ] **2D 스프라이트 전용 Occlusion Fade 셰이더 대응**
-  - `SpriteRenderer`의 `_MainTex` 알파 컷아웃·틴트·`flipX`/`flipY`를 그대로 지원하면서 `MaterialPropertyBlock`(`_OcclusionFade`)으로 반투명/디더 컷아웃을 제어하는 URP 2D 스프라이트용 Occlusion Fade 셰이더를 추가합니다.
-- [ ] **2D 빌보드 프랍 앞/뒤 깊이 정렬(Depth / Z-Buffer) 검증**
-  - 배경 2D 스프라이트(나무·기둥·건물)와 캐릭터·적·투사체·발밑 그림자가 교차할 때 `AlphaTest`/`ZWrite` 또는 정렬 레이어 규칙이 깨지지 않고 자연스럽게 앞/뒤로 가려지는지 확인합니다.
-- [ ] **2D 시각 실루엣 ↔ 3D 충돌/가림 콜라이더 규격 정렬**
-  - 캐릭터 이동·화살 충돌용 하단 콜라이더와 카메라 시선 가림 판정(`OcclusionFadeController`)용 상단 `Occluder` 볼륨이 2D 스프라이트 외곽과 정확히 맞물리도록 프랍 규격을 정립합니다.
+- [x] **배경/환경 프랍 3D 메시 → 2D 스프라이트 교체**
+  - 임시 3D 기둥·나무 메시(`Cube`/`Cylinder`/`Sphere`)를 3D 클레이풍 2D 빌보드 프리팹(`Assets/Prefabs/Prop_ForestTree.prefab`, `Assets/Prefabs/Prop_RuinPillar.prefab` + `Spr_Prop_ForestTree.png`, `Spr_Prop_RuinPillar.png`)으로 대체하고 `ArcherCraftorSceneBuilder.cs` 원클릭 교체 메뉴(`Replace 3D Props with 2D Props in Active Scene`) 연동 완료.
+- [x] **2D 스프라이트 전용 Occlusion Fade 셰이더 대응**
+  - `SpriteRenderer`의 `_MainTex` 알파 컷아웃·틴트·`flipX`/`flipY`를 지원하고 `MaterialPropertyBlock`(`_OcclusionFade`)으로 4×4 Bayer 디더 컷아웃을 제어하는 `Assets/Shaders/URP_SpriteOcclusionFade.shader` 및 `Assets/Materials/Mat_SpriteOcclusionFade.mat` 적용 완료.
+- [x] **2D 빌보드 프랍 앞/뒤 깊이 정렬(Depth / Z-Buffer) 검증**
+  - `URP_SpriteOcclusionFade.shader`(`Queue = AlphaTest`, `ZWrite On`, `DepthOnly` 패스)와 `IsometricBillboard` 카메라 정렬 평면 결합으로 `Transparent` 큐 캐릭터·적·투사체와 자연스러운 앞/뒤 깊이 정렬 구조 구축.
+- [x] **2D 시각 실루엣 ↔ 3D 충돌/가림 콜라이더 규격 정렬**
+  - `Prop_ForestTree.prefab`의 하단 줄기 이동·화살 충돌 콜라이더(`BoxCollider 1.15×1.70×1.15`)와 상단 수관 전용 `CanopyOccluder`(`BoxCollider 3.4×2.3×2.8`, 하단 `Y=1.8m`)를 분리하고, `OcclusionFadeTargetTests.cs` EditMode 테스트 추가.
 

@@ -20,9 +20,9 @@ namespace ArcherCraftor.Vision
         [SerializeField] private LayerMask occluderLayerMask;
 
         [Header("Fade Settings")]
-        [Tooltip("가림 시 최소 유지 불투명도 (0.20 ~ 0.35 권장)")]
+        [Tooltip("가림 시 최소 유지 불투명도 (0.20 ~ 0.70, 기본 권장 0.50)")]
         [Range(IsometricCameraMath.MinOcclusionAlpha, IsometricCameraMath.MaxOcclusionAlpha)]
-        [SerializeField] private float minFadeAlpha = 0.28f;
+        [SerializeField] private float minFadeAlpha = IsometricCameraMath.DefaultOcclusionAlpha;
         [SerializeField] private float fadeOutSpeed = 7f;
         [SerializeField] private float fadeInSpeed = 5f;
 
@@ -88,7 +88,7 @@ namespace ArcherCraftor.Vision
                         raycastHits,
                         distance,
                         occluderLayerMask,
-                        QueryTriggerInteraction.Ignore);
+                        QueryTriggerInteraction.Collide);
 
                     for (int i = 0; i < hitCount; i++)
                     {
@@ -100,7 +100,11 @@ namespace ArcherCraftor.Vision
                             fadeTarget = col.GetComponentInParent<OcclusionFadeTarget>();
                         }
 
-                        if (fadeTarget != null)
+                        if (fadeTarget != null && IsometricCameraMath.IsOccluderInFrontOfTarget(
+                            fadeTarget.transform.position,
+                            target.position,
+                            transform.forward,
+                            0.05f))
                         {
                             currentFrameOccluders.Add(fadeTarget);
                             if (!trackedOccluders.Contains(fadeTarget))
