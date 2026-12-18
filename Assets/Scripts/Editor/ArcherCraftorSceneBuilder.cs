@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
@@ -37,6 +38,173 @@ namespace ArcherCraftor.Editor
             BuildSceneInternal(showDialog: false);
         }
 
+        [MenuItem("ArcherCraftor/Spawn Kero Monster in Active Scene")]
+        public static void SpawnKeroInActiveScene()
+        {
+            EnsureDirectories();
+            EnsureTagExists("Enemy");
+
+            Sprite keroFrontSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_Front.png");
+            Sprite keroBackSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_Back.png");
+            Sprite keroWindupSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_SpitWindup.png");
+            Sprite keroFireSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_SpitFire.png");
+            Sprite keroSpitBulletSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_SpitBullet.png");
+            Sprite circleSprite = LoadExistingOrGenerateSprite("Spr_Circle", () => CreateCircleSprite("Spr_Circle", 32, Color.white, outline: Color.clear));
+            Sprite shadowSprite = LoadGroundShadowSprite(circleSprite);
+            Sprite fallbackBulletSprite = LoadExistingOrGenerateSprite("Spr_Bullet", () => CreateCircleSprite("Spr_Bullet", 24, Color.white, outline: new Color(1f, 0.65f, 0.65f)));
+
+            GameObject keroPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabsDir}/Enemy_Kero.prefab");
+            if (keroPrefab == null && keroFrontSprite != null)
+            {
+                GameObject spitBulletPrefab = CreateKeroSpitBulletPrefab(keroSpitBulletSprite, fallbackBulletSprite);
+                keroPrefab = CreateKeroEnemyPrefab(keroFrontSprite, keroBackSprite, keroWindupSprite, keroFireSprite, shadowSprite, spitBulletPrefab);
+            }
+
+            if (keroPrefab == null)
+            {
+                EditorUtility.DisplayDialog("Spawn Kero Monster",
+                    "Enemy_Kero.prefab 또는 Spr_EnemyKero_Front.png를 찾을 수 없습니다.", "확인");
+                return;
+            }
+
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(keroPrefab);
+            instance.transform.position = new Vector3(5f, 0f, -2f);
+            Undo.RegisterCreatedObjectUndo(instance, "Spawn Kero Monster");
+            Selection.activeGameObject = instance;
+        }
+
+        [MenuItem("ArcherCraftor/Replace 3D Props with 2D Props in Active Scene")]
+        public static void Replace3DPropsWith2DInActiveScene()
+        {
+            EnsureDirectories();
+            EnsureTagExists("Obstacle");
+
+            Sprite shadowSprite = LoadGroundShadowSprite(LoadExistingOrGenerateSprite("Spr_Circle", () => CreateCircleSprite("Spr_Circle", 32, Color.white, outline: Color.clear)));
+            Sprite treeSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_Prop_ForestTree.png");
+            Sprite pillarSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_Prop_RuinPillar.png");
+
+            if (treeSprite == null || pillarSprite == null)
+            {
+                EditorUtility.DisplayDialog("Replace 2D Props",
+                    "Spr_Prop_ForestTree.png 또는 Spr_Prop_RuinPillar.png를 찾을 수 없습니다.", "확인");
+                return;
+            }
+
+            Material spriteOcclusionMat = LoadOrCreateSpriteOcclusionMaterial();
+            GameObject pillarPrefab = CreateRuinPillar2DPrefab(pillarSprite, shadowSprite, spriteOcclusionMat);
+            GameObject treePrefab = CreateForestTree2DPrefab(treeSprite, shadowSprite, spriteOcclusionMat);
+
+            int replacedCount = 0;
+            replacedCount += ReplaceNamedPropInActiveScene("Occluder_RuinPillar", pillarPrefab, new Vector3(-4.5f, 0f, -0.5f));
+            replacedCount += ReplaceNamedPropInActiveScene("Occluder_ForestTree", treePrefab, new Vector3(0.5f, 0f, 4.5f));
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            AssetDatabase.SaveAssets();
+
+            EditorUtility.DisplayDialog("Replace 2D Props",
+                $"현재 씬의 3D 프랍을 2D 빌보드 프랍으로 교체 완료했습니다. (총 {replacedCount}개 반영)", "확인");
+        }
+
+        [MenuItem("ArcherCraftor/Sync Ground Shadows in Active Scene")]
+        public static void SyncGroundShadowsInActiveScene()
+        {
+            Sprite circleSprite = LoadExistingOrGenerateSprite("Spr_Circle", () => CreateCircleSprite("Spr_Circle", 32, Color.white, outline: Color.clear));
+            Sprite shadowSprite = LoadGroundShadowSprite(circleSprite);
+
+            int updatedCount = 0;
+            foreach (var sr in Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                GameObject go = sr.gameObject;
+                if (!go.scene.IsValid() || go.name != "ShadowDisc")
+                {
+                    continue;
+                }
+
+                Undo.RecordObject(go, "Sync Ground Shadow");
+                Undo.RecordObject(go.transform, "Sync Ground Shadow Transform");
+                Undo.RecordObject(sr, "Sync Ground Shadow Sprite");
+
+                sr.sprite = shadowSprite;
+                sr.sortingLayerName = "GroundDecal";
+                sr.sortingOrder = 1;
+
+                var groundShadow = go.GetComponent<IsometricGroundShadow>();
+                if (groundShadow == null)
+                {
+                    groundShadow = Undo.AddComponent<IsometricGroundShadow>(go);
+                }
+                else
+                {
+                    Undo.RecordObject(groundShadow, "Sync Ground Shadow Component");
+                }
+
+                string parentName = go.transform.parent != null ? go.transform.parent.name : string.Empty;
+                if (parentName.Contains("ForestTree"))
+                {
+                    sr.color = new Color(0.04f, 0.07f, 0.03f, 0.46f);
+                    groundShadow.Configure(3.10f, 0.46f, 0.14f, 0.06f, 0.015f);
+                }
+                else if (parentName.Contains("RuinPillar"))
+                {
+                    sr.color = new Color(0.04f, 0.07f, 0.03f, 0.50f);
+                    groundShadow.Configure(2.05f, 0.48f, 0.14f, 0.05f, 0.015f);
+                }
+                else if (parentName.Contains("Player"))
+                {
+                    sr.color = new Color(0.04f, 0.07f, 0.03f, 0.46f);
+                    groundShadow.Configure(0.80f, 0.42f, 0.05f, 0.03f, 0.015f);
+                }
+                else
+                {
+                    sr.color = new Color(0.04f, 0.07f, 0.03f, 0.48f);
+                    groundShadow.Configure(1.15f, 0.44f, 0.06f, 0.03f, 0.015f);
+                }
+
+                updatedCount++;
+            }
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            EditorUtility.DisplayDialog("Sync Ground Shadows",
+                $"현재 씬의 바닥 그림자 {updatedCount}개를 카메라 기울기 기준으로 정렬했습니다.", "확인");
+        }
+
+        private static int ReplaceNamedPropInActiveScene(string targetName, GameObject prefab, Vector3 defaultPos)
+        {
+            var existingTargets = new System.Collections.Generic.List<GameObject>();
+            foreach (var go in Object.FindObjectsByType<GameObject>(FindObjectsSortMode.None))
+            {
+                if (go.scene.IsValid() && go.name == targetName)
+                {
+                    existingTargets.Add(go);
+                }
+            }
+
+            if (existingTargets.Count == 0)
+            {
+                GameObject spawned = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                spawned.transform.position = defaultPos;
+                Undo.RegisterCreatedObjectUndo(spawned, $"Create {targetName}");
+                return 1;
+            }
+
+            int count = 0;
+            foreach (var oldObj in existingTargets)
+            {
+                Vector3 pos = oldObj.transform.position;
+                Quaternion rot = oldObj.transform.rotation;
+                Transform parent = oldObj.transform.parent;
+
+                GameObject replacement = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+                replacement.transform.SetParent(parent, false);
+                replacement.transform.SetPositionAndRotation(pos, rot);
+                Undo.RegisterCreatedObjectUndo(replacement, $"Replace {targetName}");
+                Undo.DestroyObjectImmediate(oldObj);
+                count++;
+            }
+
+            return count;
+        }
+
         private static void BuildSceneInternal(bool showDialog)
         {
             EnsureDirectories();
@@ -48,7 +216,7 @@ namespace ArcherCraftor.Editor
             var newScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             // 1. 기본 2D 스프라이트 로드 또는 생성
-            Sprite groundGridSprite = CreateGridFloorSprite("Spr_GroundTile", 64);
+            Sprite groundGridSprite = LoadExistingOrGenerateSprite("Spr_GroundTile", () => CreateGridFloorSprite("Spr_GroundTile", 64));
             Sprite playerBodySprite = LoadExistingOrGenerateSprite("Spr_PlayerBody", () => CreateArcherBodySprite("Spr_PlayerBody", 32));
             Sprite playerBackSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_PlayerBody_Back.png");
             Sprite bowSprite = LoadExistingOrGenerateSprite("Spr_Bow", () => CreateBowSprite("Spr_Bow", 32));
@@ -57,8 +225,14 @@ namespace ArcherCraftor.Editor
             Sprite quiverSprite = CreateDiamondSprite("Spr_QuiverGlow", 16, Color.white);
             Sprite arrowSprite = CreateArrowSprite("Spr_Arrow", 32);
             Sprite enemySprite = CreateEnemyGolemSprite("Spr_EnemyGolem", 32);
+            Sprite keroFrontSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_Front.png");
+            Sprite keroBackSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_Back.png");
+            Sprite keroWindupSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_SpitWindup.png");
+            Sprite keroFireSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_SpitFire.png");
+            Sprite keroSpitBulletSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_EnemyKero_SpitBullet.png");
             Sprite bulletSprite = CreateCircleSprite("Spr_Bullet", 24, Color.white, outline: new Color(1f, 0.65f, 0.65f));
             Sprite circleSprite = CreateCircleSprite("Spr_Circle", 32, Color.white, outline: Color.clear);
+            Sprite shadowSprite = LoadGroundShadowSprite(circleSprite);
             Sprite ringSprite = CreateRingSprite("Spr_Ring", 64, thickness: 6);
 
             // 2. 조명, 바닥 격자 & 매니저
@@ -75,16 +249,31 @@ namespace ArcherCraftor.Editor
             GameObject arrowPrefab = CreateArrowPrefab(arrowSprite, sparkPrefab, circleSprite);
 
             // 4. 플레이어 (2.5D 빌보드 + 발밑 그림자 + 가슴 높이 Aim Plane)
-            GameObject player = CreatePlayerObject(playerBodySprite, playerBackSprite, bowSprite, bowDraw1Sprite, bowDraw2Sprite, quiverSprite, circleSprite, arrowPrefab);
+            GameObject player = CreatePlayerObject(playerBodySprite, playerBackSprite, bowSprite, bowDraw1Sprite, bowDraw2Sprite, quiverSprite, shadowSprite, arrowPrefab);
 
             // 5. 고정 아이소메트릭 Orthographic 카메라 + Aim Peek + Occlusion Fade
             CreateIsometricCamera(player);
 
-            // 6. 고정된 적 1체 (5초마다 1발 조준 사격)
-            CreateSingleStationaryEnemy(enemySprite, circleSprite, bulletPrefab);
+            // 6. 고정된 적 1체 (케로 스프라이트 존재 시 케로 침 뱉기 원거리 몬스터, 미존재 시 기본 골렘)
+            if (keroFrontSprite != null)
+            {
+                GameObject keroSpitBulletPrefab = CreateKeroSpitBulletPrefab(keroSpitBulletSprite, bulletSprite);
+                GameObject keroPrefab = CreateKeroEnemyPrefab(
+                    keroFrontSprite,
+                    keroBackSprite,
+                    keroWindupSprite,
+                    keroFireSprite,
+                    shadowSprite,
+                    keroSpitBulletPrefab);
+                SpawnStationaryEnemyWithRespawner(keroPrefab, new Vector3(5f, 0f, -2f));
+            }
+            else
+            {
+                CreateSingleStationaryEnemy(enemySprite, shadowSprite, bulletPrefab);
+            }
 
             // 7. 가림 반투명 컷아웃(Occlusion Fade) 검증용 환경 프랍
-            CreateOcclusionFadeProps();
+            CreateOcclusionFadeProps(shadowSprite);
 
             // 7. 최소 조준선 및 3대 인게임 HUD (체력바, 1~5 소모품 바, 컴팩트 Dual Quiver)
             HudSpriteBundle hudSprites = HudSpriteGenerator.GenerateAll();
@@ -254,31 +443,27 @@ namespace ArcherCraftor.Editor
             rb.useGravity = false;
             rb.constraints = RigidbodyConstraints.FreezePositionY | RigidbodyConstraints.FreezeRotation;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
 
             var col = player.AddComponent<CapsuleCollider>();
             col.center = new Vector3(0f, 0.8f, 0f);
             col.height = 1.6f;
-            col.radius = 0.42f;
+            col.radius = 0.36f;
+            col.sharedMaterial = LoadOrCreateZeroFrictionPhysicsMaterial();
 
             player.AddComponent<Health>();
             var controller = player.AddComponent<PlayerController>();
             var bow = player.AddComponent<PlayerBow>();
 
-            GameObject shadowObj = new GameObject("ShadowDisc");
-            shadowObj.transform.SetParent(player.transform, false);
-            shadowObj.transform.localPosition = new Vector3(0f, 0.02f, 0f);
-            shadowObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            shadowObj.transform.localScale = new Vector3(1.1f, 1.1f, 1f);
-            var shadowSr = shadowObj.AddComponent<SpriteRenderer>();
-            shadowSr.sprite = shadowSprite;
-            shadowSr.color = new Color(0f, 0f, 0f, 0.40f);
-            shadowSr.sortingLayerName = "GroundDecal";
-            shadowSr.sortingOrder = 1;
+            CreateAlignedGroundShadow(player.transform, shadowSprite, 0.80f, 0.42f, 0.05f, 0.03f, 0.46f);
 
             GameObject billboardObj = new GameObject("VisualBillboard");
             billboardObj.transform.SetParent(player.transform, false);
             billboardObj.transform.localPosition = Vector3.zero;
             billboardObj.AddComponent<IsometricBillboard>();
+            var playerSortingGroup = billboardObj.AddComponent<SortingGroup>();
+            playerSortingGroup.sortingLayerName = "Actors";
+            playerSortingGroup.sortingOrder = 0;
 
             float bodyOffsetY = bodySprite != null ? -bodySprite.bounds.min.y : 0.8f;
             GameObject bodyObj = new GameObject("BodySprite");
@@ -366,10 +551,152 @@ namespace ArcherCraftor.Editor
             SerializedObject occSo = new SerializedObject(occlusion);
             occSo.FindProperty("target").objectReferenceValue = player.transform;
             occSo.FindProperty("occluderLayerMask").intValue = LayerMask.GetMask("Obstacle");
+            occSo.FindProperty("minFadeAlpha").floatValue = IsometricCameraMath.DefaultOcclusionAlpha;
             occSo.ApplyModifiedProperties();
 
             camObj.transform.rotation = IsometricCameraMath.GetFixedIsometricRotation();
             camObj.transform.position = player.transform.position + IsometricCameraMath.GetCameraOffset();
+        }
+
+        private static GameObject CreateKeroSpitBulletPrefab(Sprite spitBulletSprite, Sprite fallbackBulletSprite)
+        {
+            GameObject bulletObj = new GameObject("EnemyBullet_KeroSpit");
+            int bulletLayer = LayerMask.NameToLayer("EnemyBullet");
+            if (bulletLayer >= 0) bulletObj.layer = bulletLayer;
+
+            var col = bulletObj.AddComponent<SphereCollider>();
+            col.isTrigger = true;
+            col.radius = 0.36f;
+
+            var rb = bulletObj.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.useGravity = false;
+
+            var bullet = bulletObj.AddComponent<EnemyBullet>();
+            SerializedObject bulletSo = new SerializedObject(bullet);
+            bulletSo.FindProperty("speed").floatValue = 10.5f;
+            bulletSo.FindProperty("damage").floatValue = 12f;
+            bulletSo.FindProperty("lifetime").floatValue = 5f;
+            bulletSo.FindProperty("alignBillboardToFlightDirection").boolValue = true;
+            bulletSo.FindProperty("spriteForwardOffsetDegrees").floatValue = 180f;
+            bulletSo.ApplyModifiedProperties();
+
+            GameObject visualObj = new GameObject("BulletVisual");
+            visualObj.transform.SetParent(bulletObj.transform, false);
+            visualObj.transform.localScale = new Vector3(0.72f, 0.72f, 1f);
+            visualObj.AddComponent<IsometricBillboard>();
+            var sr = visualObj.AddComponent<SpriteRenderer>();
+            sr.sprite = spitBulletSprite != null ? spitBulletSprite : fallbackBulletSprite;
+            sr.color = spitBulletSprite != null ? Color.white : new Color(0.5f, 0.95f, 0.75f);
+            sr.sortingLayerName = "Projectiles";
+            sr.sortingOrder = 5;
+
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(bulletObj, $"{PrefabsDir}/EnemyBullet_KeroSpit.prefab");
+            Object.DestroyImmediate(bulletObj);
+            return prefab;
+        }
+
+        private static GameObject CreateKeroEnemyPrefab(
+            Sprite frontSprite,
+            Sprite backSprite,
+            Sprite windupSprite,
+            Sprite fireSprite,
+            Sprite shadowSprite,
+            GameObject spitBulletPrefab)
+        {
+            GameObject keroObj = new GameObject("Enemy_Kero");
+            keroObj.tag = "Enemy";
+            int enemyLayer = LayerMask.NameToLayer("Enemy");
+            if (enemyLayer >= 0) keroObj.layer = enemyLayer;
+
+            var rb = keroObj.AddComponent<Rigidbody>();
+            rb.useGravity = false;
+            rb.constraints = RigidbodyConstraints.FreezeAll;
+
+            var col = keroObj.AddComponent<CapsuleCollider>();
+            col.center = new Vector3(0f, 0.725f, 0f);
+            col.height = 1.45f;
+            col.radius = 0.52f;
+
+            var health = keroObj.AddComponent<Health>();
+            SerializedObject healthSo = new SerializedObject(health);
+            healthSo.FindProperty("maxHealth").floatValue = 80f;
+            healthSo.ApplyModifiedProperties();
+
+            var healthBar = keroObj.AddComponent<EnemyHealthBar>();
+            SerializedObject hbSo = new SerializedObject(healthBar);
+            hbSo.FindProperty("verticalOffset").floatValue = 1.78f;
+            hbSo.FindProperty("barWidth").floatValue = 1.25f;
+            hbSo.FindProperty("barHeight").floatValue = 0.16f;
+            hbSo.FindProperty("hideWhenFull").boolValue = false;
+            hbSo.ApplyModifiedProperties();
+
+            var emitter = keroObj.AddComponent<EnemyBulletEmitter>();
+            var ai = keroObj.AddComponent<EnemyAI>();
+
+            CreateAlignedGroundShadow(keroObj.transform, shadowSprite, 1.15f, 0.44f, 0.06f, 0.03f, 0.48f);
+
+            GameObject billboardObj = new GameObject("VisualBillboard");
+            billboardObj.transform.SetParent(keroObj.transform, false);
+            billboardObj.transform.localPosition = Vector3.zero;
+            billboardObj.AddComponent<IsometricBillboard>();
+            var keroSortingGroup = billboardObj.AddComponent<SortingGroup>();
+            keroSortingGroup.sortingLayerName = "Actors";
+            keroSortingGroup.sortingOrder = 0;
+
+            GameObject bodyObj = new GameObject("BodySprite");
+            bodyObj.transform.SetParent(billboardObj.transform, false);
+            bodyObj.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+            var sr = bodyObj.AddComponent<SpriteRenderer>();
+            sr.sprite = frontSprite;
+            sr.sortingLayerName = "Actors";
+            sr.sortingOrder = 0;
+
+            GameObject firePoint = new GameObject("FirePoint");
+            firePoint.transform.SetParent(keroObj.transform, false);
+            firePoint.transform.localPosition = new Vector3(0f, IsometricCameraMath.DefaultAimPlaneHeight, 0f);
+
+            SerializedObject emitterSo = new SerializedObject(emitter);
+            emitterSo.FindProperty("bulletPrefab").objectReferenceValue = spitBulletPrefab;
+            emitterSo.FindProperty("firePoint").objectReferenceValue = firePoint.transform;
+            emitterSo.ApplyModifiedProperties();
+
+            SerializedObject aiSo = new SerializedObject(ai);
+            aiSo.FindProperty("isStationary").boolValue = true;
+            aiSo.FindProperty("detectionRadius").floatValue = 24f;
+            aiSo.FindProperty("attackRadius").floatValue = 18f;
+            aiSo.FindProperty("moveSpeed").floatValue = 0f;
+            aiSo.FindProperty("attackInterval").floatValue = 3.0f;
+            aiSo.FindProperty("defaultPattern").enumValueIndex = (int)EnemyAI.AttackPattern.AimShot;
+            aiSo.FindProperty("attackWindupDuration").floatValue = 0.45f;
+            aiSo.FindProperty("attackFirePoseDuration").floatValue = 0.30f;
+            aiSo.FindProperty("bulletSpeed").floatValue = 10.5f;
+            aiSo.FindProperty("spriteRenderer").objectReferenceValue = sr;
+            aiSo.FindProperty("frontIdleSprite").objectReferenceValue = frontSprite;
+            aiSo.FindProperty("backIdleSprite").objectReferenceValue = backSprite;
+            aiSo.FindProperty("attackWindupSprite").objectReferenceValue = windupSprite;
+            aiSo.FindProperty("attackFireSprite").objectReferenceValue = fireSprite;
+            aiSo.FindProperty("dropResourceType").enumValueIndex = (int)ResourceType.ToxicSac;
+            aiSo.ApplyModifiedProperties();
+
+            GameObject keroPrefab = PrefabUtility.SaveAsPrefabAsset(keroObj, $"{PrefabsDir}/Enemy_Kero.prefab");
+            Object.DestroyImmediate(keroObj);
+            return keroPrefab;
+        }
+
+        private static void SpawnStationaryEnemyWithRespawner(GameObject enemyPrefab, Vector3 spawnPos)
+        {
+            GameObject initialEnemy = (GameObject)PrefabUtility.InstantiatePrefab(enemyPrefab);
+            initialEnemy.transform.position = spawnPos;
+
+            GameObject spawnerObj = new GameObject("Enemy_Spawner");
+            spawnerObj.transform.position = spawnPos;
+            var respawner = spawnerObj.AddComponent<EnemyRespawner2D>();
+            SerializedObject respSo = new SerializedObject(respawner);
+            respSo.FindProperty("enemyPrefab").objectReferenceValue = enemyPrefab;
+            respSo.FindProperty("currentEnemy").objectReferenceValue = initialEnemy;
+            respSo.FindProperty("respawnDelay").floatValue = 3.0f;
+            respSo.ApplyModifiedProperties();
         }
 
         private static void CreateSingleStationaryEnemy(Sprite enemySprite, Sprite shadowSprite, GameObject bulletPrefab)
@@ -391,24 +718,25 @@ namespace ArcherCraftor.Editor
             col.radius = 0.55f;
 
             enemyTemplate.AddComponent<Health>();
+            var healthBar = enemyTemplate.AddComponent<EnemyHealthBar>();
+            SerializedObject hbSo = new SerializedObject(healthBar);
+            hbSo.FindProperty("verticalOffset").floatValue = 1.95f;
+            hbSo.FindProperty("barWidth").floatValue = 1.40f;
+            hbSo.FindProperty("barHeight").floatValue = 0.17f;
+            hbSo.FindProperty("hideWhenFull").boolValue = false;
+            hbSo.ApplyModifiedProperties();
             var emitter = enemyTemplate.AddComponent<EnemyBulletEmitter>();
             var ai = enemyTemplate.AddComponent<EnemyAI>();
 
-            GameObject shadowObj = new GameObject("ShadowDisc");
-            shadowObj.transform.SetParent(enemyTemplate.transform, false);
-            shadowObj.transform.localPosition = new Vector3(0f, 0.02f, 0f);
-            shadowObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            shadowObj.transform.localScale = new Vector3(1.25f, 1.25f, 1f);
-            var shadowSr = shadowObj.AddComponent<SpriteRenderer>();
-            shadowSr.sprite = shadowSprite;
-            shadowSr.color = new Color(0f, 0f, 0f, 0.42f);
-            shadowSr.sortingLayerName = "GroundDecal";
-            shadowSr.sortingOrder = 1;
+            CreateAlignedGroundShadow(enemyTemplate.transform, shadowSprite, 1.15f, 0.44f, 0.06f, 0.03f, 0.48f);
 
             GameObject billboardObj = new GameObject("VisualBillboard");
             billboardObj.transform.SetParent(enemyTemplate.transform, false);
             billboardObj.transform.localPosition = Vector3.zero;
             billboardObj.AddComponent<IsometricBillboard>();
+            var golemSortingGroup = billboardObj.AddComponent<SortingGroup>();
+            golemSortingGroup.sortingLayerName = "Actors";
+            golemSortingGroup.sortingOrder = 0;
 
             float enemyOffsetY = enemySprite != null ? -enemySprite.bounds.min.y : 0.6f;
             GameObject bodyObj = new GameObject("BodySprite");
@@ -417,7 +745,7 @@ namespace ArcherCraftor.Editor
             var sr = bodyObj.AddComponent<SpriteRenderer>();
             sr.sprite = enemySprite;
             sr.sortingLayerName = "Actors";
-            sr.sortingOrder = 9;
+            sr.sortingOrder = 0;
 
             GameObject firePoint = new GameObject("FirePoint");
             firePoint.transform.SetParent(enemyTemplate.transform, false);
@@ -452,8 +780,25 @@ namespace ArcherCraftor.Editor
             respSo.ApplyModifiedProperties();
         }
 
-        private static void CreateOcclusionFadeProps()
+        private static void CreateOcclusionFadeProps(Sprite shadowSprite)
         {
+            Sprite treeSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_Prop_ForestTree.png");
+            Sprite pillarSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_Prop_RuinPillar.png");
+
+            if (treeSprite != null && pillarSprite != null)
+            {
+                Material spriteOcclusionMat = LoadOrCreateSpriteOcclusionMaterial();
+                GameObject pillarPrefab = CreateRuinPillar2DPrefab(pillarSprite, shadowSprite, spriteOcclusionMat);
+                GameObject treePrefab = CreateForestTree2DPrefab(treeSprite, shadowSprite, spriteOcclusionMat);
+
+                GameObject pillarInstance = (GameObject)PrefabUtility.InstantiatePrefab(pillarPrefab);
+                pillarInstance.transform.position = new Vector3(-4.5f, 0f, -0.5f);
+
+                GameObject treeInstance = (GameObject)PrefabUtility.InstantiatePrefab(treePrefab);
+                treeInstance.transform.position = new Vector3(0.5f, 0f, 4.5f);
+                return;
+            }
+
             Shader occlusionShader = Shader.Find("ArcherCraftor/URP/OcclusionFadeCutout");
             if (occlusionShader == null)
             {
@@ -466,7 +811,7 @@ namespace ArcherCraftor.Editor
 
             int obstacleLayer = LayerMask.NameToLayer("Obstacle");
 
-            // 1. 고대 석조 기둥 (좌측 전경: 초기 시선은 가리지 않고 뒤로 이동 시 Occlusion Fade 컷아웃 확인 가능)
+            // 폴백 3D 기둥
             GameObject pillar = new GameObject("Occluder_RuinPillar");
             pillar.tag = "Obstacle";
             if (obstacleLayer >= 0) pillar.layer = obstacleLayer;
@@ -481,7 +826,7 @@ namespace ArcherCraftor.Editor
             CreatePrimitiveVisual(pillar.transform, "PillarCap", PrimitiveType.Cube,
                 new Vector3(0f, 4.15f, 0f), new Vector3(2.1f, 0.35f, 2.1f), stoneMat);
 
-            // 2. 숲속 나무 (상단 배경: 플레이어/적 시선과 분리되며 나무 뒤 이동 시 Occlusion Fade 컷아웃)
+            // 폴백 3D 나무
             GameObject tree = new GameObject("Occluder_ForestTree");
             tree.tag = "Obstacle";
             if (obstacleLayer >= 0) tree.layer = obstacleLayer;
@@ -495,6 +840,167 @@ namespace ArcherCraftor.Editor
                 new Vector3(0f, 1.1f, 0f), new Vector3(0.65f, 1.1f, 0.65f), barkMat);
             CreatePrimitiveVisual(tree.transform, "TreeCanopy", PrimitiveType.Sphere,
                 new Vector3(0f, 2.9f, 0f), new Vector3(2.8f, 2.4f, 2.8f), leafMat);
+        }
+
+        private static Material LoadOrCreateSpriteOcclusionMaterial()
+        {
+            Shader spriteShader = Shader.Find("ArcherCraftor/URP/SpriteOcclusionFade");
+            if (spriteShader == null)
+            {
+                spriteShader = Shader.Find("Sprites/Default");
+            }
+
+            const string matPath = "Assets/Materials/Mat_SpriteOcclusionFade.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (mat == null)
+            {
+                mat = new Material(spriteShader);
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+            else if (spriteShader != null && mat.shader != spriteShader)
+            {
+                mat.shader = spriteShader;
+            }
+
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+            if (mat.HasProperty("_OcclusionFade")) mat.SetFloat("_OcclusionFade", 1.0f);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static PhysicsMaterial LoadOrCreateZeroFrictionPhysicsMaterial()
+        {
+            const string matPath = "Assets/Materials/PhysMat_ZeroFriction.physicMaterial";
+            PhysicsMaterial mat = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(matPath);
+            if (mat == null)
+            {
+                mat = new PhysicsMaterial("PhysMat_ZeroFriction")
+                {
+                    dynamicFriction = 0f,
+                    staticFriction = 0f,
+                    bounciness = 0f,
+                    frictionCombine = PhysicsMaterialCombine.Minimum,
+                    bounceCombine = PhysicsMaterialCombine.Minimum
+                };
+                AssetDatabase.CreateAsset(mat, matPath);
+                AssetDatabase.SaveAssets();
+            }
+            else
+            {
+                mat.dynamicFriction = 0f;
+                mat.staticFriction = 0f;
+                mat.bounciness = 0f;
+                mat.frictionCombine = PhysicsMaterialCombine.Minimum;
+                mat.bounceCombine = PhysicsMaterialCombine.Minimum;
+                EditorUtility.SetDirty(mat);
+            }
+
+            return mat;
+        }
+
+        private static GameObject CreateForestTree2DPrefab(Sprite treeSprite, Sprite shadowSprite, Material spriteOcclusionMat)
+        {
+            int obstacleLayer = LayerMask.NameToLayer("Obstacle");
+            GameObject root = new GameObject("Occluder_ForestTree");
+            root.tag = "Obstacle";
+            if (obstacleLayer >= 0) root.layer = obstacleLayer;
+
+            var trunkCol = root.AddComponent<CapsuleCollider>();
+            trunkCol.center = new Vector3(0f, 0.85f, 0f);
+            trunkCol.radius = 0.42f;
+            trunkCol.height = 1.70f;
+            trunkCol.sharedMaterial = LoadOrCreateZeroFrictionPhysicsMaterial();
+
+            var fadeTarget = root.AddComponent<OcclusionFadeTarget>();
+
+            GameObject canopyObj = new GameObject("CanopyOccluder");
+            canopyObj.tag = "Obstacle";
+            if (obstacleLayer >= 0) canopyObj.layer = obstacleLayer;
+            canopyObj.transform.SetParent(root.transform, false);
+            var canopyCol = canopyObj.AddComponent<BoxCollider>();
+            canopyCol.isTrigger = true;
+            canopyCol.center = new Vector3(0f, 2.95f, 0f);
+            canopyCol.size = new Vector3(3.4f, 2.3f, 2.8f);
+
+            CreateAlignedGroundShadow(root.transform, shadowSprite, 3.10f, 0.46f, 0.14f, 0.06f, 0.46f);
+            SpriteRenderer propSr = CreatePropBillboardSprite(root.transform, treeSprite, spriteOcclusionMat, 2.05f);
+            fadeTarget.SetTargetRenderers(propSr);
+
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/Prop_ForestTree.prefab");
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        private static GameObject CreateRuinPillar2DPrefab(Sprite pillarSprite, Sprite shadowSprite, Material spriteOcclusionMat)
+        {
+            int obstacleLayer = LayerMask.NameToLayer("Obstacle");
+            GameObject root = new GameObject("Occluder_RuinPillar");
+            root.tag = "Obstacle";
+            if (obstacleLayer >= 0) root.layer = obstacleLayer;
+
+            var pillarCol = root.AddComponent<CapsuleCollider>();
+            pillarCol.center = new Vector3(0f, 1.90f, 0f);
+            pillarCol.radius = 0.62f;
+            pillarCol.height = 3.80f;
+            pillarCol.sharedMaterial = LoadOrCreateZeroFrictionPhysicsMaterial();
+
+            var fadeTarget = root.AddComponent<OcclusionFadeTarget>();
+
+            CreateAlignedGroundShadow(root.transform, shadowSprite, 2.05f, 0.48f, 0.14f, 0.05f, 0.50f);
+            SpriteRenderer propSr = CreatePropBillboardSprite(root.transform, pillarSprite, spriteOcclusionMat, 1.97f);
+            fadeTarget.SetTargetRenderers(propSr);
+
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, $"{PrefabsDir}/Prop_RuinPillar.prefab");
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        private static Sprite LoadGroundShadowSprite(Sprite fallback)
+        {
+            Sprite softShadow = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/Spr_SoftShadow.png");
+            return softShadow != null ? softShadow : fallback;
+        }
+
+        private static void CreateAlignedGroundShadow(
+            Transform parent,
+            Sprite shadowSprite,
+            float width,
+            float screenRatio,
+            float offsetRight,
+            float offsetBack,
+            float alpha)
+        {
+            GameObject shadowObj = new GameObject("ShadowDisc");
+            shadowObj.transform.SetParent(parent, false);
+            var shadowSr = shadowObj.AddComponent<SpriteRenderer>();
+            shadowSr.sprite = shadowSprite;
+            shadowSr.color = new Color(0.04f, 0.07f, 0.03f, alpha);
+            shadowSr.sortingLayerName = "GroundDecal";
+            shadowSr.sortingOrder = 1;
+
+            var groundShadow = shadowObj.AddComponent<IsometricGroundShadow>();
+            groundShadow.Configure(width, screenRatio, offsetRight, offsetBack, 0.015f);
+        }
+
+        private static SpriteRenderer CreatePropBillboardSprite(Transform parent, Sprite sprite, Material mat, float localY)
+        {
+            GameObject billboardObj = new GameObject("VisualBillboard");
+            billboardObj.transform.SetParent(parent, false);
+            billboardObj.transform.localPosition = Vector3.zero;
+            billboardObj.AddComponent<IsometricBillboard>();
+            var propSortingGroup = billboardObj.AddComponent<SortingGroup>();
+            propSortingGroup.sortingLayerName = "Actors";
+            propSortingGroup.sortingOrder = 0;
+
+            GameObject spriteObj = new GameObject("PropSprite");
+            spriteObj.transform.SetParent(billboardObj.transform, false);
+            spriteObj.transform.localPosition = new Vector3(0f, localY, 0f);
+            var sr = spriteObj.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            if (mat != null) sr.sharedMaterial = mat;
+            sr.sortingLayerName = "Actors";
+            sr.sortingOrder = 0;
+            return sr;
         }
 
         private static Material LoadOrCreateOcclusionMaterial(string assetPath, Shader shader, Color baseColor)
@@ -540,7 +1046,8 @@ namespace ArcherCraftor.Editor
             {
                 GameObject esObj = new GameObject("EventSystem");
                 esObj.AddComponent<EventSystem>();
-                esObj.AddComponent<StandaloneInputModule>();
+                var uiInputModule = esObj.AddComponent<InputSystemUIInputModule>();
+                uiInputModule.AssignDefaultActions();
             }
 
             GameObject canvasObj = new GameObject("InGame_Canvas");
